@@ -2,6 +2,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const os = require('os');
 
 const PORT = Number(process.env.PORT) || 3000;
 const ALLOW_ORIGIN = process.env.ALLOW_ORIGIN || '*';
@@ -10,7 +11,34 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 const STORE_DIR = path.join(ROOT_DIR, 'store.aagmc.fun');
 const WEBSITE_DIR = path.join(ROOT_DIR, 'website.aagmc.fun');
 const RECEIPTS_DIR = path.join(STORE_DIR, 'receipts');
-try { fs.mkdirSync(RECEIPTS_DIR, { recursive: true }); } catch (e) {}
+const RECEIPT_DIRS = [
+  RECEIPTS_DIR,
+  path.join(DATA_DIR, 'receipts'),
+  path.join(os.tmpdir(), 'aag-receipts')
+];
+for (const dir of RECEIPT_DIRS) {
+  try { fs.mkdirSync(dir, { recursive: true }); } catch (e) {}
+}
+
+const receiptMemoryCache = new Map();
+function saveReceiptFile(filename, buffer) {
+  // Always cache in memory so order submission never fails due to disk permissions
+  receiptMemoryCache.set(filename, buffer);
+  if (receiptMemoryCache.size > 100) {
+    const oldestKey = receiptMemoryCache.keys().next().value;
+    receiptMemoryCache.delete(oldestKey);
+  }
+  for (const dir of RECEIPT_DIRS) {
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, filename), buffer);
+      return true;
+    } catch (e) {
+      console.error(`[RECEIPT WRITE WARN] ${dir}:`, e.message);
+    }
+  }
+  return false;
+}
 
 // Read config dynamically
 function getConfig() {
@@ -442,6 +470,37 @@ function serveStatic(req, res, pathname) {
       return candIndex;
     }
     return null;
+  }
+
+  if (reqPath.startsWith('/receipts/')) {
+    const safeName = path.basename(reqPath);
+    if (safeName && /^[A-Za-z0-9._-]+$/.test(safeName)) {
+      for (const dir of RECEIPT_DIRS) {
+        const candidate = path.join(dir, safeName);
+        try {
+          if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+            res.writeHead(200, {
+              'Content-Type': 'image/jpeg',
+              'Access-Control-Allow-Origin': '*',
+              'Cache-Control': 'public, max-age=86400'
+            });
+            if (req.method === 'HEAD') { res.end(); return true; }
+            fs.createReadStream(candidate).pipe(res);
+            return true;
+          }
+        } catch (e) {}
+      }
+      if (receiptMemoryCache.has(safeName)) {
+        res.writeHead(200, {
+          'Content-Type': 'image/jpeg',
+          'Access-Control-Allow-Origin': '*',
+          'Cache-Control': 'public, max-age=86400'
+        });
+        if (req.method === 'HEAD') { res.end(); return true; }
+        res.end(receiptMemoryCache.get(safeName));
+        return true;
+      }
+    }
   }
 
   const filePath = findCandidate(STORE_DIR, reqPath) ||
@@ -1210,8 +1269,7 @@ const server = http.createServer(async (req, res) => {
               return send(res, 400, { ok: false, error: 'Invalid or empty screenshot image.' });
             }
             const filename = `${orderId}.jpg`;
-            const filePath = path.join(RECEIPTS_DIR, filename);
-            fs.writeFileSync(filePath, buffer);
+            saveReceiptFile(filename, buffer);
             receiptUrl = `/receipts/${filename}`;
           } else {
             return send(res, 400, { ok: false, error: 'Invalid screenshot format.' });

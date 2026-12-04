@@ -446,51 +446,84 @@
   }
 
   function handleFileSelect(file) {
-    if (!file || !file.type.startsWith('image/')) {
+    if (!file || (file.type && !file.type.startsWith('image/'))) {
       alert('Kripya valid image file select karein.');
       return;
     }
+
+    function applyScreenshotDataUrl(dataUrl) {
+      currentScreenshotBase64 = dataUrl;
+
+      // Show preview
+      var ph = document.getElementById('aag-ss-placeholder');
+      if (ph) ph.style.display = 'none';
+      var prevWrap = document.getElementById('aag-ss-preview-wrap');
+      if (prevWrap) prevWrap.style.display = 'flex';
+      var prevImg = document.getElementById('aag-ss-preview-img');
+      if (prevImg) prevImg.src = currentScreenshotBase64;
+      var fn = document.getElementById('aag-ss-filename');
+      if (fn) fn.textContent = file.name || 'screenshot.jpg';
+
+      var dropzone = document.getElementById('aag-screenshot-dropzone');
+      if (dropzone) dropzone.style.borderColor = '';
+      var statusEl = document.getElementById('aag-checkout-status');
+      if (statusEl && statusEl.classList.contains('error')) {
+        statusEl.className = 'aag-status-msg';
+        statusEl.textContent = '';
+        statusEl.style.display = '';
+      }
+    }
+
     var reader = new FileReader();
+    reader.onerror = function () {
+      var statusEl = document.getElementById('aag-checkout-status');
+      if (statusEl) {
+        statusEl.style.display = '';
+        statusEl.className = 'aag-status-msg error';
+        statusEl.textContent = 'Screenshot read nahi ho paya. Dobara select karein.';
+      }
+    };
     reader.onload = function (e) {
+      var rawDataUrl = e.target.result;
       var img = new Image();
       img.onload = function () {
-        var canvas = document.createElement('canvas');
-        var maxDim = 1200;
-        var width = img.width;
-        var height = img.height;
-        if (width > maxDim || height > maxDim) {
-          if (width > height) {
-            height = Math.round((height * maxDim) / width);
-            width = maxDim;
-          } else {
-            width = Math.round((width * maxDim) / height);
-            height = maxDim;
+        try {
+          var canvas = document.createElement('canvas');
+          var maxDim = 1000;
+          var width = img.width;
+          var height = img.height;
+          if (width > maxDim || height > maxDim) {
+            if (width > height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
           }
-        }
-        canvas.width = width;
-        canvas.height = height;
-        var ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, width, height);
-        currentScreenshotBase64 = canvas.toDataURL('image/jpeg', 0.85);
-
-        // Show preview
-        var ph = document.getElementById('aag-ss-placeholder');
-        if (ph) ph.style.display = 'none';
-        var prevWrap = document.getElementById('aag-ss-preview-wrap');
-        if (prevWrap) prevWrap.style.display = 'flex';
-        var prevImg = document.getElementById('aag-ss-preview-img');
-        if (prevImg) prevImg.src = currentScreenshotBase64;
-        var fn = document.getElementById('aag-ss-filename');
-        if (fn) fn.textContent = file.name || 'screenshot.jpg';
-
-        var dropzone = document.getElementById('aag-screenshot-dropzone');
-        if (dropzone) dropzone.style.borderColor = '';
-        var statusEl = document.getElementById('aag-checkout-status');
-        if (statusEl && statusEl.classList.contains('error')) {
-          statusEl.style.display = 'none';
+          canvas.width = width;
+          canvas.height = height;
+          var ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+          var compressed = canvas.toDataURL('image/jpeg', 0.78);
+          applyScreenshotDataUrl((compressed && compressed.indexOf('base64,') !== -1) ? compressed : rawDataUrl);
+        } catch (err) {
+          applyScreenshotDataUrl(rawDataUrl);
         }
       };
-      img.src = e.target.result;
+      img.onerror = function () {
+        if (rawDataUrl && rawDataUrl.indexOf('base64,') !== -1) {
+          applyScreenshotDataUrl(rawDataUrl);
+        } else {
+          var statusEl = document.getElementById('aag-checkout-status');
+          if (statusEl) {
+            statusEl.style.display = '';
+            statusEl.className = 'aag-status-msg error';
+            statusEl.textContent = 'Ye image format support nahi ho raha. PNG/JPG screenshot upload karein.';
+          }
+        }
+      };
+      img.src = rawDataUrl;
     };
     reader.readAsDataURL(file);
   }
@@ -591,6 +624,7 @@
     var utr = (document.getElementById('aag-utr-input').value || '').trim();
     var statusEl = document.getElementById('aag-checkout-status');
     var btn = document.getElementById('aag-confirm-paid-btn');
+    if (statusEl) statusEl.style.display = '';
 
     if (!player) {
       playerInput.classList.add('shake');
@@ -652,7 +686,15 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     })
-      .then(function (res) { return res.json(); })
+      .then(function (res) {
+        return res.text().then(function (txt) {
+          try {
+            return JSON.parse(txt);
+          } catch (e) {
+            return { ok: false, error: 'Server error (' + res.status + '). Kripya dobara try karein.' };
+          }
+        });
+      })
       .then(function (data) {
         btn.disabled = false;
         btn.innerHTML = '<span>✅</span><span>Yes, I Have Paid</span>';
