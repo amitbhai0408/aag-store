@@ -180,6 +180,14 @@
     "rewardLabel": "1x AFK Shard",
     "rewardCommand": "addshards {player} 1"
   },
+  "kick": {
+    "enabled": true,
+    "channel": "aagop04",
+    "rewardPerClaim": 5,
+    "cooldownMinutes": 5,
+    "clientId": "",
+    "clientSecret": ""
+  },
   "links": {
     "link1": {
       "title": "Code Link 1 (Easy)",

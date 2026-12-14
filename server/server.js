@@ -83,7 +83,72 @@ const usersDb = makeDb(path.join(DATA_DIR, 'users.json'));
 const codesDb = makeDb(path.join(DATA_DIR, 'codes.json'));
 const utrsDb = makeDb(path.join(DATA_DIR, 'utrs.json'));
 const ordersDb = makeDb(path.join(DATA_DIR, 'orders.json'));
+const kickDb = makeDb(path.join(DATA_DIR, 'kick_links.json'));
 const users = usersDb.data, codes = codesDb.data, utrs = utrsDb.data, orders = ordersDb.data;
+const kickData = kickDb.data;
+if (!kickData.links) kickData.links = {};
+if (!kickData.stream) kickData.stream = { isLive: false, channel: '', title: '', viewers: 0, updatedAt: 0, source: 'init' };
+
+const kickLiveCache = { checkedAt: 0, channel: '', isLive: false, title: '', viewers: 0, thumbnail: '' };
+function fetchKickChannelStatus(channelSlug) {
+  return new Promise((resolve) => {
+    const slug = String(channelSlug || '').trim().toLowerCase();
+    if (!slug) return resolve({ isLive: false, title: '', viewers: 0, thumbnail: '' });
+    const now = Date.now();
+    // If Streamer.bot recently pushed live status within 10 mins, trust it if it's live
+    if (kickData.stream && kickData.stream.source === 'streamerbot' && (now - (kickData.stream.updatedAt || 0) < 10 * 60 * 1000)) {
+      if (kickLiveCache.channel === slug && (now - kickLiveCache.checkedAt < 30000)) {
+        return resolve(kickLiveCache);
+      }
+    }
+    if (kickLiveCache.channel === slug && (now - kickLiveCache.checkedAt < 30000)) {
+      return resolve(kickLiveCache);
+    }
+
+    const https = require('https');
+    const req = https.get(`https://kick.com/api/v2/channels/${encodeURIComponent(slug)}`, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        'Accept': 'application/json'
+      },
+      timeout: 5000
+    }, (res) => {
+      let raw = '';
+      res.on('data', (c) => { raw += c; });
+      res.on('end', () => {
+        try {
+          if (res.statusCode === 200) {
+            const json = JSON.parse(raw);
+            const ls = json && json.livestream;
+            kickLiveCache.checkedAt = Date.now();
+            kickLiveCache.channel = slug;
+            kickLiveCache.isLive = !!(ls && ls.is_live !== false);
+            kickLiveCache.title = (ls && ls.session_title) ? String(ls.session_title) : '';
+            kickLiveCache.viewers = (ls && typeof ls.viewer_count === 'number') ? ls.viewer_count : 0;
+            kickLiveCache.thumbnail = (ls && ls.thumbnail && ls.thumbnail.url) ? ls.thumbnail.url : '';
+            return resolve(kickLiveCache);
+          }
+        } catch (e) {}
+        // Fallback to Streamer.bot pushed state if API fails
+        resolve({
+          isLive: !!(kickData.stream && kickData.stream.isLive && (Date.now() - (kickData.stream.updatedAt || 0) < 6 * 3600 * 1000)),
+          title: (kickData.stream && kickData.stream.title) || '',
+          viewers: (kickData.stream && kickData.stream.viewers) || 0,
+          thumbnail: ''
+        });
+      });
+    });
+    req.on('error', () => {
+      resolve({
+        isLive: !!(kickData.stream && kickData.stream.isLive && (Date.now() - (kickData.stream.updatedAt || 0) < 6 * 3600 * 1000)),
+        title: (kickData.stream && kickData.stream.title) || '',
+        viewers: (kickData.stream && kickData.stream.viewers) || 0,
+        thumbnail: ''
+      });
+    });
+    req.on('timeout', () => { req.destroy(); });
+  });
+}
 
 const DEFAULT_PACKAGES = {
   '7446855': { id: '7446855', name: '400 Shards', price: 29, label: '400 Shards', commands: ['addshards {player} 400'] },
@@ -799,6 +864,189 @@ const server = http.createServer(async (req, res) => {
         usersDb.save();
         console.log(`[AFK REWARD DELIVERED] User: ${u.name} (${u.edition}), IP: ${clientIp}, Total AFK Mins: ${u.afkMinutes}`);
         return send(res, 200, { ok: true, afkMinutes: u.afkMinutes, clientIp: clientIp });
+      }
+
+      // ---------- Kick: Public Live Status & Config ----------
+      if (req.method === 'GET' && url.pathname === '/api/kick/status') {
+        const kickCfg = getConfig().kick || {};
+        const channel = String((kickData.stream && kickData.stream.channel) || kickCfg.channel || 'aagop04').trim().toLowerCase();
+        const apiStatus = await fetchKickChannelStatus(channel);
+        const sbFresh = kickData.stream && kickData.stream.source === 'streamerbot' && (Date.now() - (kickData.stream.updatedAt || 0) < 10 * 60 * 1000);
+        const isLive = sbFresh ? !!kickData.stream.isLive : !!apiStatus.isLive;
+        const title = (sbFresh && kickData.stream.title) ? kickData.stream.title : (apiStatus.title || '');
+        const viewers = (sbFresh && typeof kickData.stream.viewers === 'number' && kickData.stream.viewers > 0) ? kickData.stream.viewers : (apiStatus.viewers || 0);
+
+        return send(res, 200, {
+          ok: true,
+          enabled: kickCfg.enabled !== false,
+          channel: channel,
+          isLive: isLive,
+          title: title,
+          viewers: viewers,
+          thumbnail: apiStatus.thumbnail || '',
+          embedUrl: `https://player.kick.com/${encodeURIComponent(channel)}`,
+          chatUrl: `https://kick.com/popout/${encodeURIComponent(channel)}/chat`,
+          channelUrl: `https://kick.com/${encodeURIComponent(channel)}`,
+          rewardPerClaim: Number(kickCfg.rewardPerClaim) || 5,
+          cooldownMinutes: Number(kickCfg.cooldownMinutes) || 5,
+          linkedCount: Object.keys(kickData.links || {}).length
+        });
+      }
+
+      // ---------- Kick: Streamer.bot Update Stream Live/Offline Status ----------
+      if (req.method === 'POST' && url.pathname === '/api/kick/status') {
+        if (!isAdmin(req, url)) return send(res, 403, { ok: false, error: 'Unauthorized: Invalid Admin Key.' });
+        const b = await readBody(req);
+        const kickCfg = getConfig().kick || {};
+        const channel = String(b.channel || (kickData.stream && kickData.stream.channel) || kickCfg.channel || 'aagop04').trim().toLowerCase();
+        kickData.stream = {
+          isLive: !!b.isLive,
+          channel: channel,
+          title: String(b.title || ''),
+          viewers: Number(b.viewers) || 0,
+          updatedAt: Date.now(),
+          source: 'streamerbot'
+        };
+        kickLiveCache.channel = channel;
+        kickLiveCache.isLive = !!b.isLive;
+        kickLiveCache.title = kickData.stream.title;
+        kickLiveCache.viewers = kickData.stream.viewers;
+        kickLiveCache.checkedAt = Date.now();
+        kickDb.save();
+        console.log(`[KICK STATUS] Channel ${channel} is now ${kickData.stream.isLive ? 'LIVE' : 'OFFLINE'}`);
+        return send(res, 200, { ok: true, stream: kickData.stream });
+      }
+
+      // ---------- Kick: Link Kick Username to Minecraft Player (!link <player>) ----------
+      if (req.method === 'POST' && url.pathname === '/api/kick/link') {
+        if (!isAdmin(req, url)) return send(res, 403, { ok: false, error: 'Unauthorized: Invalid Admin Key.' });
+        const b = await readBody(req);
+        const kickUser = String(b.kickUser || '').trim();
+        let player = String(b.player || '').trim();
+        if (!kickUser) return send(res, 400, { ok: false, error: 'kickUser is required.' });
+        if (!player) return send(res, 400, { ok: false, error: 'Minecraft username is required. Use: !link <YourMinecraftName>' });
+
+        let ed = (b.edition === 'bedrock' || player.startsWith('.')) ? 'bedrock' : 'java';
+        let cleanPlayer = player.replace(/^\.+/, '').trim();
+        if (ed === 'bedrock') {
+          if (!cleanPlayer || cleanPlayer.length < 1 || cleanPlayer.length > 16 || !/^[A-Za-z0-9_ ]+$/.test(cleanPlayer)) {
+            return send(res, 400, { ok: false, error: 'Invalid Bedrock gamertag.' });
+          }
+        } else {
+          if (!NAME_RE.java.test(player)) {
+            return send(res, 400, { ok: false, error: 'Invalid Java username (3-16 chars, letters/numbers/_ only). For Bedrock, start with a dot like .Name' });
+          }
+          cleanPlayer = player;
+        }
+
+        const key = kickUser.toLowerCase();
+        const prev = kickData.links[key] || {};
+        kickData.links[key] = {
+          kickUser: kickUser,
+          player: cleanPlayer,
+          edition: ed,
+          linkedAt: prev.linkedAt || Date.now(),
+          updatedAt: Date.now(),
+          lastClaimAt: prev.lastClaimAt || 0,
+          totalShardsEarned: prev.totalShardsEarned || 0,
+          claimsCount: prev.claimsCount || 0
+        };
+        kickDb.save();
+        console.log(`[KICK LINK] ${kickUser} -> ${ed === 'bedrock' ? '.' + cleanPlayer : cleanPlayer} (${ed})`);
+        return send(res, 200, {
+          ok: true,
+          kickUser: kickUser,
+          player: cleanPlayer,
+          edition: ed,
+          message: `@${kickUser} linked to ${ed === 'bedrock' ? '.' + cleanPlayer : cleanPlayer}! Type !claim or redeem Channel Rewards to earn Shards.`
+        });
+      }
+
+      // ---------- Kick: Claim / Deliver Shards Reward (!claim or Channel Reward) ----------
+      if (req.method === 'POST' && url.pathname === '/api/kick/reward') {
+        if (!isAdmin(req, url)) return send(res, 403, { ok: false, error: 'Unauthorized: Invalid Admin Key.' });
+        const b = await readBody(req);
+        const kickCfg = getConfig().kick || {};
+        const kickUser = String(b.kickUser || '').trim();
+        const key = kickUser.toLowerCase();
+        const linkEntry = key ? kickData.links[key] : null;
+
+        let player = String(b.player || (linkEntry && linkEntry.player) || '').trim();
+        let edition = b.edition || (linkEntry && linkEntry.edition) || (player.startsWith('.') ? 'bedrock' : 'java');
+
+        if (!player) {
+          return send(res, 404, {
+            ok: false,
+            code: 'NOT_LINKED',
+            error: `@${kickUser || 'Viewer'} Pehle apna Minecraft account link karo! Chat me likho: !link YourMinecraftName`
+          });
+        }
+
+        const bypassCooldown = !!b.bypassCooldown;
+        const cooldownMs = (Number(kickCfg.cooldownMinutes) || 5) * 60 * 1000;
+        const now = Date.now();
+        if (!bypassCooldown && linkEntry && linkEntry.lastClaimAt && (now - linkEntry.lastClaimAt < cooldownMs)) {
+          const waitSec = Math.ceil((cooldownMs - (now - linkEntry.lastClaimAt)) / 1000);
+          const mins = Math.floor(waitSec / 60);
+          const secs = waitSec % 60;
+          const waitStr = mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
+          return send(res, 429, {
+            ok: false,
+            code: 'COOLDOWN',
+            waitSeconds: waitSec,
+            error: `@${kickUser} Cooldown active! Wait ${waitStr} before next !claim.`
+          });
+        }
+
+        const shards = Math.max(1, Math.min(10000, Number(b.shards) || Number(kickCfg.rewardPerClaim) || 5));
+        const reason = String(b.reason || 'Kick Stream Reward').trim();
+
+        const cleanName = player.replace(/^\.+/, '').trim();
+        const userId = `${edition}:${cleanName.toLowerCase()}`;
+        const u = users[userId] || (users[userId] = {
+          name: cleanName,
+          edition: edition,
+          firstLogin: new Date().toISOString(),
+          logins: 0,
+          afkMinutes: 0,
+          pending: [],
+          redeemedCount: 0
+        });
+
+        const inGamePlayer = (edition === 'bedrock') ? ('.' + cleanName) : cleanName;
+        (u.pending = u.pending || []).push({
+          id: crypto.randomBytes(6).toString('hex'),
+          type: 'kick',
+          code: 'KICK-STREAM',
+          linkId: 'kick',
+          reward: {
+            label: `${shards}x Shards (${reason})`,
+            commands: [`addshards ${inGamePlayer} ${shards}`]
+          },
+          at: new Date().toISOString()
+        });
+        usersDb.save();
+
+        if (linkEntry) {
+          if (!bypassCooldown) linkEntry.lastClaimAt = now;
+          linkEntry.totalShardsEarned = (linkEntry.totalShardsEarned || 0) + shards;
+          linkEntry.claimsCount = (linkEntry.claimsCount || 0) + 1;
+          kickDb.save();
+        }
+
+        console.log(`[KICK REWARD] +${shards} Shards queued for ${inGamePlayer} (Kick: ${kickUser || 'direct'}, Reason: ${reason})`);
+        return send(res, 200, {
+          ok: true,
+          player: inGamePlayer,
+          shards: shards,
+          message: `@${kickUser || cleanName} +${shards} Shards sent to ${inGamePlayer} in-game!`
+        });
+      }
+
+      // ---------- Kick: Admin List Linked Accounts ----------
+      if (req.method === 'GET' && url.pathname === '/api/kick/links') {
+        if (!isAdmin(req, url)) return send(res, 403, { ok: false, error: 'Unauthorized: Invalid Admin Key.' });
+        return send(res, 200, { ok: true, stream: kickData.stream, links: Object.values(kickData.links || {}) });
       }
 
       // ---------- Code Link: Start (Generates Unique ShrinkMe Link & One-Time Token) ----------

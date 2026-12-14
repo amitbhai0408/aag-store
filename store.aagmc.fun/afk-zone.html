@@ -44,6 +44,66 @@
     box-shadow: 0 4px 18px rgba(0, 240, 255, 0.35);
   }
   .afk-modal-btn:hover { transform: translateY(-1px); box-shadow: 0 6px 24px rgba(0, 240, 255, 0.5); }
+
+  /* Kick Live Stream + Chat Card */
+  .kick-card {
+    background: linear-gradient(180deg, #131823 0%, #0d1018 100%);
+    border: 1.5px solid rgba(83, 252, 24, 0.3);
+    border-radius: 20px;
+    padding: 18px;
+    margin-bottom: 18px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  }
+  .kick-card.offline {
+    border-color: rgba(148, 163, 184, 0.22);
+  }
+  .kick-head {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .kick-title-wrap { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .kick-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 900; letter-spacing: 0.6px;
+    text-transform: uppercase;
+  }
+  .kick-badge.live { background: rgba(83, 252, 24, 0.16); color: #53fc18; border: 1px solid rgba(83, 252, 24, 0.45); }
+  .kick-badge.offline { background: rgba(148, 163, 184, 0.14); color: #94a3b8; border: 1px solid rgba(148, 163, 184, 0.3); }
+  .kick-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .kick-badge.live .kick-dot { animation: kickPulse 1.4s infinite; }
+  @keyframes kickPulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.4; transform: scale(0.8); } }
+  .kick-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .kick-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 8px 14px; border-radius: 10px; font-size: 13px; font-weight: 800;
+    text-decoration: none; cursor: pointer; border: 0; transition: transform 0.15s;
+  }
+  .kick-btn:hover { transform: translateY(-1px); }
+  .kick-btn-primary { background: #53fc18; color: #05080f; }
+  .kick-btn-ghost { background: #1c2233; color: #cbd5e1; border: 1px solid #2d374e; }
+  .kick-grid {
+    display: grid; grid-template-columns: 2fr 1fr; gap: 12px; margin-top: 14px;
+  }
+  .kick-player-wrap, .kick-chat-wrap {
+    background: #07090e; border-radius: 14px; overflow: hidden; border: 1px solid #1e2536;
+  }
+  .kick-player-wrap { aspect-ratio: 16 / 9; }
+  .kick-chat-wrap { min-height: 360px; height: 100%; }
+  .kick-player-wrap iframe, .kick-chat-wrap iframe {
+    width: 100%; height: 100%; border: 0; display: block;
+  }
+  .kick-earn-bar {
+    margin-top: 12px; padding: 12px 14px; border-radius: 12px;
+    background: rgba(83, 252, 24, 0.08); border: 1px solid rgba(83, 252, 24, 0.22);
+    font-size: 13px; color: #e2e8f0; line-height: 1.5;
+  }
+  .kick-code-pill {
+    display: inline-block; background: #0b0e17; color: #53fc18; border: 1px solid rgba(83, 252, 24, 0.35);
+    padding: 2px 8px; border-radius: 6px; font-family: monospace; font-weight: 800; cursor: pointer;
+  }
+  @media (max-width: 860px) {
+    .kick-grid { grid-template-columns: 1fr; }
+    .kick-chat-wrap { height: 340px; min-height: 340px; }
+  }
 </style>
 <script src="config.js"></script>
 <script src="login.js"></script>
@@ -69,6 +129,37 @@
       </aside>
 
       <div class="afk-main">
+        <!-- Kick Live Stream & Chat Integration -->
+        <div class="kick-card offline" id="kick-stream-card">
+          <div class="kick-head">
+            <div class="kick-title-wrap">
+              <span class="kick-badge offline" id="kick-live-badge"><span class="kick-dot"></span><span id="kick-badge-text">Checking Kick...</span></span>
+              <strong id="kick-stream-title" style="color:#fff; font-size:15px;">Watch AAG OP on Kick &amp; Earn Shards</strong>
+              <span id="kick-viewer-count" style="display:none; font-size:12px; color:#94a3b8; font-weight:700;"></span>
+            </div>
+            <div class="kick-actions">
+              <button type="button" class="kick-btn kick-btn-ghost" id="kick-preview-btn">Show Player</button>
+              <a class="kick-btn kick-btn-primary" id="kick-watch-link" href="https://kick.com/aagop04" target="_blank" rel="noopener">Watch on Kick ↗</a>
+            </div>
+          </div>
+
+          <div id="kick-embed-area" style="display:none;">
+            <div class="kick-grid">
+              <div class="kick-player-wrap">
+                <iframe id="kick-player-iframe" src="" allowfullscreen allow="autoplay; fullscreen; picture-in-picture"></iframe>
+              </div>
+              <div class="kick-chat-wrap">
+                <iframe id="kick-chat-iframe" src=""></iframe>
+              </div>
+            </div>
+            <div class="kick-earn-bar">
+              ⚡ <b>Watch &amp; Chat to Earn Shards:</b> Kick chat me apna Minecraft account link karne ke liye
+              <span class="kick-code-pill" id="kick-copy-link-cmd" title="Click to copy">!link PlayerName</span> likho, aur har <b id="kick-cd-mins">5</b> minute me
+              <span class="kick-code-pill" id="kick-copy-claim-cmd" title="Click to copy">!claim</span> likh kar <b id="kick-reward-amt">+5 Shards</b> seedha in-game pao!
+            </div>
+          </div>
+        </div>
+
         <div class="card timer-card">
           <div class="ring">
             <svg viewBox="0 0 140 140" width="150" height="150" aria-hidden="true">
@@ -443,6 +534,95 @@
 
   render(DURATION);
   setInterval(tick, 1000);
+
+  // ---- Kick Live Stream & Chat Sync ----
+  var kickForceShow = false;
+  var kickLoadedChannel = '';
+  function updateKickUi(data) {
+    if (!data || !data.ok) return;
+    var card = document.getElementById('kick-stream-card');
+    var badge = document.getElementById('kick-live-badge');
+    var badgeTxt = document.getElementById('kick-badge-text');
+    var titleEl = document.getElementById('kick-stream-title');
+    var viewersEl = document.getElementById('kick-viewer-count');
+    var watchLink = document.getElementById('kick-watch-link');
+    var embedArea = document.getElementById('kick-embed-area');
+    var playerIframe = document.getElementById('kick-player-iframe');
+    var chatIframe = document.getElementById('kick-chat-iframe');
+    var previewBtn = document.getElementById('kick-preview-btn');
+    var copyLinkPill = document.getElementById('kick-copy-link-cmd');
+    var rewardAmtEl = document.getElementById('kick-reward-amt');
+    var cdMinsEl = document.getElementById('kick-cd-mins');
+
+    if (watchLink && data.channelUrl) watchLink.href = data.channelUrl;
+    if (rewardAmtEl) rewardAmtEl.textContent = '+' + (data.rewardPerClaim || 5) + ' Shards';
+    if (cdMinsEl) cdMinsEl.textContent = data.cooldownMinutes || 5;
+    if (copyLinkPill && u && u.name) {
+      var cmdName = (u.edition === 'bedrock' && !u.name.startsWith('.')) ? ('.' + u.name) : u.name;
+      copyLinkPill.textContent = '!link ' + cmdName;
+    }
+
+    if (data.isLive) {
+      if (card) card.classList.remove('offline');
+      if (badge) badge.className = 'kick-badge live';
+      if (badgeTxt) badgeTxt.textContent = 'LIVE ON KICK';
+      if (titleEl) titleEl.textContent = data.title || (data.channel + ' is LIVE!');
+      if (viewersEl) {
+        viewersEl.style.display = 'inline';
+        viewersEl.textContent = '👁️ ' + (data.viewers || 0) + ' watching';
+      }
+      if (previewBtn) previewBtn.style.display = 'none';
+    } else {
+      if (card) card.classList.add('offline');
+      if (badge) badge.className = 'kick-badge offline';
+      if (badgeTxt) badgeTxt.textContent = 'KICK OFFLINE';
+      if (titleEl) titleEl.textContent = 'Stream Offline — Follow ' + (data.channel || 'aagop04') + ' on Kick';
+      if (viewersEl) viewersEl.style.display = 'none';
+      if (previewBtn) {
+        previewBtn.style.display = 'inline-flex';
+        previewBtn.textContent = kickForceShow ? 'Hide Player' : 'Show Player';
+      }
+    }
+
+    var shouldShowEmbed = !!(data.isLive || kickForceShow);
+    if (embedArea) embedArea.style.display = shouldShowEmbed ? 'block' : 'none';
+    if (shouldShowEmbed && kickLoadedChannel !== data.channel) {
+      kickLoadedChannel = data.channel;
+      if (playerIframe && data.embedUrl) playerIframe.src = data.embedUrl + '?autoplay=true&muted=true';
+      if (chatIframe && data.chatUrl) chatIframe.src = data.chatUrl;
+    }
+  }
+
+  function fetchKickStatus() {
+    var apiBase = (window.AAG_CONFIG && window.AAG_CONFIG.apiUrl) ? window.AAG_CONFIG.apiUrl.replace(/\/+$/, '') : '';
+    fetch(apiBase + '/api/kick/status')
+      .then(function (r) { return r.json(); })
+      .then(updateKickUi)
+      .catch(function () {});
+  }
+
+  var kickPreviewBtn = document.getElementById('kick-preview-btn');
+  if (kickPreviewBtn) {
+    kickPreviewBtn.addEventListener('click', function () {
+      kickForceShow = !kickForceShow;
+      fetchKickStatus();
+    });
+  }
+
+  ['kick-copy-link-cmd', 'kick-copy-claim-cmd'].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) {
+      el.addEventListener('click', function () {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(el.textContent.trim());
+          showToast('📋 Copied: ' + el.textContent.trim() + ' — Paste in Kick Chat!');
+        }
+      });
+    }
+  });
+
+  fetchKickStatus();
+  setInterval(fetchKickStatus, 45000);
 })();
 </script>
 </body>
