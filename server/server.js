@@ -792,6 +792,14 @@ const server = http.createServer(async (req, res) => {
 
       // ---------- AFK Minute Tracker & Reward Queue (Strict IP & Tab Check) ----------
       if (req.method === 'POST' && url.pathname === '/api/afk') {
+        const afkCfg = getConfig().afk || { enabled: false };
+        if (!afkCfg.enabled) {
+          return send(res, 410, {
+            ok: false,
+            code: 'AFK_DISABLED',
+            error: 'Old AFK timer is disabled. Watch the Kick live stream to earn rare Shards!'
+          });
+        }
         const body = await readBody(req);
         const p = parseUser(body);
         const u = p && users[p.id];

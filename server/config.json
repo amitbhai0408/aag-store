@@ -176,7 +176,7 @@
     "directLink": "https://uplcm.com/4/12213645"
   },
   "afk": {
-    "enabled": true,
+    "enabled": false,
     "rewardLabel": "1x AFK Shard",
     "rewardCommand": "addshards {player} 1"
   },
