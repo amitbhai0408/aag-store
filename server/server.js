@@ -792,8 +792,8 @@ const server = http.createServer(async (req, res) => {
 
       // ---------- AFK Minute Tracker & Reward Queue (Strict IP & Tab Check) ----------
       if (req.method === 'POST' && url.pathname === '/api/afk') {
-        const afkCfg = getConfig().afk || { enabled: false };
-        if (!afkCfg.enabled) {
+        const afkCheckCfg = getConfig().afk || { enabled: false };
+        if (!afkCheckCfg.enabled) {
           return send(res, 410, {
             ok: false,
             code: 'AFK_DISABLED',
