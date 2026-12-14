@@ -70,6 +70,17 @@
     display: inline-block; background: #0b0e17; color: #53fc18; border: 1px solid rgba(83, 252, 24, 0.35);
     padding: 2px 9px; border-radius: 6px; font-family: monospace; font-weight: 800; cursor: pointer;
   }
+  .kick-link-box {
+    margin-top: 14px; padding: 14px 16px; border-radius: 14px;
+    background: #0e1320; border: 1px solid #243047;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .kick-link-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1; min-width: 240px; }
+  .kick-input {
+    flex: 1; min-width: 170px; background: #07090e; border: 1.5px solid #28354f; color: #fff;
+    padding: 9px 12px; border-radius: 10px; font-size: 13.5px; font-weight: 700; outline: none;
+  }
+  .kick-input:focus { border-color: #53fc18; }
   .player-pill {
     display: inline-flex; align-items: center; gap: 8px;
     background: #141926; border: 1px solid #253047; padding: 6px 12px; border-radius: 999px;
@@ -136,10 +147,21 @@
       </div>
     </div>
 
+    <div class="kick-link-box">
+      <div style="font-size:13.5px; color:#e2e8f0;">
+        <b style="color:#53fc18;">1-Click Link:</b> Apna Kick username yahan save karo &mdash; fir chat me bas active raho, Shards apne aap milenge!
+        <div id="kick-link-status" style="font-size:12px; color:#94a3b8; margin-top:3px;">Checking link status...</div>
+      </div>
+      <div class="kick-link-form">
+        <input type="text" id="kick-username-input" class="kick-input" placeholder="Your Kick Username (e.g. rahul_op)" maxlength="32" />
+        <button type="button" id="kick-save-link-btn" class="kick-btn kick-btn-primary">Link Kick</button>
+      </div>
+    </div>
+
     <div class="kick-earn-bar">
-      ⚡ <b>Watch &amp; Chat to Earn Shards:</b> Kick chat me apna Minecraft account link karne ke liye
-      <span class="kick-code-pill" id="kick-copy-link-cmd" title="Click to copy">!link PlayerName</span> likho, aur stream chalte waqt har <b id="kick-cd-mins">5</b> minute me
-      <span class="kick-code-pill" id="kick-copy-claim-cmd" title="Click to copy">!claim</span> likh kar <b id="kick-reward-amt">+5 Shards</b> seedha in-game pao!
+      ⚡ <b>2 Easy Ways to Earn Shards:</b><br>
+      1) Upar apna Kick username link karke bas <b>Kick Chat me active raho</b> (har <b id="kick-cd-mins">5</b> min me <b id="kick-reward-amt">+5 Shards</b> auto-deliver honge!), YA<br>
+      2) Seedha Kick chat me <span class="kick-code-pill" id="kick-copy-claim-cmd" title="Click to copy">!claim PlayerName</span> likho!
     </div>
   </div>
 
@@ -296,6 +318,69 @@
 
   fetchKickStatus();
   setInterval(fetchKickStatus, 45000);
+
+  // ---- 1-Click Web Kick Link ----
+  var kickInput = document.getElementById('kick-username-input');
+  var kickSaveBtn = document.getElementById('kick-save-link-btn');
+  var kickLinkStatus = document.getElementById('kick-link-status');
+  var claimPill = document.getElementById('kick-copy-claim-cmd');
+  if (claimPill && u && u.name) {
+    var cmdName = (u.edition === 'bedrock' && !u.name.startsWith('.')) ? ('.' + u.name) : u.name;
+    claimPill.textContent = '!claim ' + cmdName;
+  }
+
+  function loadMyKickLink() {
+    if (!u || !u.name) return;
+    var apiBase = (window.AAG_CONFIG && window.AAG_CONFIG.apiUrl) ? window.AAG_CONFIG.apiUrl.replace(/\/+$/, '') : '';
+    fetch(apiBase + '/api/kick/my-link?name=' + encodeURIComponent(u.name) + '&edition=' + encodeURIComponent(u.edition || 'java'))
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        if (!res || !res.ok) return;
+        if (res.linked && res.kickUser) {
+          if (kickInput && !kickInput.value) kickInput.value = res.kickUser;
+          if (kickLinkStatus) {
+            kickLinkStatus.innerHTML = '<span style="color:#53fc18; font-weight:800;">✅ Linked to @' + res.kickUser + '</span> &bull; Earned: <b>' + (res.totalShardsEarned || 0) + ' Shards</b>';
+          }
+        } else if (kickLinkStatus) {
+          kickLinkStatus.textContent = 'Abhi link nahi hai — apna Kick username daal kar Link dabao!';
+        }
+      })
+      .catch(function () {});
+  }
+
+  if (kickSaveBtn) {
+    kickSaveBtn.addEventListener('click', function () {
+      if (!u || !u.name) return;
+      var kUser = (kickInput ? kickInput.value : '').trim();
+      if (!kUser) {
+        showToast('⚠️ Pehle apna Kick username enter karein!');
+        if (kickInput) kickInput.focus();
+        return;
+      }
+      kickSaveBtn.disabled = true;
+      kickSaveBtn.textContent = 'Linking...';
+      AAG.api('/api/kick/link-web', {
+        name: u.name,
+        edition: u.edition || 'java',
+        kickUser: kUser
+      }).then(function (res) {
+        kickSaveBtn.disabled = false;
+        kickSaveBtn.textContent = 'Link Kick';
+        if (res && res.ok) {
+          showToast('✅ Kick account @' + res.kickUser + ' linked!');
+          loadMyKickLink();
+        } else {
+          showToast('⚠️ ' + ((res && res.error) ? res.error : 'Link nahi ho paya.'));
+        }
+      }).catch(function () {
+        kickSaveBtn.disabled = false;
+        kickSaveBtn.textContent = 'Link Kick';
+        showToast('⚠️ Server se connect nahi ho paya.');
+      });
+    });
+  }
+
+  loadMyKickLink();
 })();
 </script>
 </body>

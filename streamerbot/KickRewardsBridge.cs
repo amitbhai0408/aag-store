@@ -35,15 +35,34 @@ public class CPHInline
         return true;
     }
 
-    // 2. Trigger: Kick Chat Command "!claim"
+    // 2. Trigger: Kick Chat Command "!claim" (supports "!claim" OR 1-step "!claim PlayerName")
     public bool KickClaimCommand()
     {
         string kickUser = GetArg("userName", GetArg("user", ""));
-        string json = $"{{\"kickUser\":\"{Esc(kickUser)}\",\"reason\":\"Kick !claim\"}}";
+        string playerArg = GetArg("rawInput", "").Trim();
+        string json = string.IsNullOrEmpty(playerArg)
+            ? $"{{\"kickUser\":\"{Esc(kickUser)}\",\"reason\":\"Kick !claim\"}}"
+            : $"{{\"kickUser\":\"{Esc(kickUser)}\",\"player\":\"{Esc(playerArg)}\",\"reason\":\"Kick !claim\"}}";
         string resp = PostJson("/api/kick/reward", json);
         string msg = ExtractJsonString(resp, "message");
         if (string.IsNullOrEmpty(msg)) msg = ExtractJsonString(resp, "error");
         if (!string.IsNullOrEmpty(msg)) ReplyKick(msg);
+        return true;
+    }
+
+    // 2b. AUTO-REWARD (Recommended!): Trigger on "Kick -> Chat -> Chat Message"
+    // Linked viewers just chat normally (no !claim needed!). Every 5 mins they auto-receive +5 Shards silently!
+    public bool KickAutoChatReward()
+    {
+        string kickUser = GetArg("userName", GetArg("user", ""));
+        if (string.IsNullOrEmpty(kickUser)) return true;
+        string json = $"{{\"kickUser\":\"{Esc(kickUser)}\",\"reason\":\"Kick Live Watch & Chat\"}}";
+        string resp = PostJson("/api/kick/reward", json);
+        if (resp.Contains("\"ok\":true"))
+        {
+            string msg = ExtractJsonString(resp, "message");
+            if (!string.IsNullOrEmpty(msg)) ReplyKick(msg);
+        }
         return true;
     }
 

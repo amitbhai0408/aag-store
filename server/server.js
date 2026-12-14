@@ -925,6 +925,57 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { ok: true, stream: kickData.stream });
       }
 
+      // ---------- Kick: Public Web Link & Status for Logged-In Player ----------
+      if (req.method === 'GET' && url.pathname === '/api/kick/my-link') {
+        const p = parseUser({ name: url.searchParams.get('name'), edition: url.searchParams.get('edition') });
+        if (!p) return send(res, 400, { ok: false, error: 'Invalid player.' });
+        const found = Object.values(kickData.links || {}).find(l =>
+          l.player && l.player.toLowerCase() === p.name.toLowerCase() && l.edition === p.edition
+        );
+        return send(res, 200, {
+          ok: true,
+          linked: !!found,
+          kickUser: found ? found.kickUser : '',
+          totalShardsEarned: found ? (found.totalShardsEarned || 0) : 0
+        });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/kick/link-web') {
+        const b = await readBody(req);
+        const p = parseUser(b);
+        if (!p) return send(res, 400, { ok: false, error: 'Please log in with your Minecraft username first.' });
+        const kickUser = String(b.kickUser || '').trim().replace(/^@+/, '');
+        if (!kickUser || !/^[A-Za-z0-9_.-]{2,32}$/.test(kickUser)) {
+          return send(res, 400, { ok: false, error: 'Valid Kick username enter karein (letters, numbers, _ ya -).' });
+        }
+        // Remove any previous link for this player if they changed Kick username
+        for (const [k, v] of Object.entries(kickData.links || {})) {
+          if (v.player && v.player.toLowerCase() === p.name.toLowerCase() && v.edition === p.edition && k !== kickUser.toLowerCase()) {
+            delete kickData.links[k];
+          }
+        }
+        const key = kickUser.toLowerCase();
+        const prev = kickData.links[key] || {};
+        kickData.links[key] = {
+          kickUser: kickUser,
+          player: p.name,
+          edition: p.edition,
+          linkedAt: prev.linkedAt || Date.now(),
+          updatedAt: Date.now(),
+          lastClaimAt: prev.lastClaimAt || 0,
+          totalShardsEarned: prev.totalShardsEarned || 0,
+          claimsCount: prev.claimsCount || 0
+        };
+        kickDb.save();
+        console.log(`[KICK WEB LINK] ${kickUser} -> ${p.inGameName} (${p.edition})`);
+        return send(res, 200, {
+          ok: true,
+          kickUser: kickUser,
+          player: p.inGameName,
+          message: `Linked! Ab Kick chat me bas active raho ya !claim likho — Shards seedha ${p.inGameName} ko milenge!`
+        });
+      }
+
       // ---------- Kick: Link Kick Username to Minecraft Player (!link <player>) ----------
       if (req.method === 'POST' && url.pathname === '/api/kick/link') {
         if (!isAdmin(req, url)) return send(res, 403, { ok: false, error: 'Unauthorized: Invalid Admin Key.' });
@@ -975,9 +1026,9 @@ const server = http.createServer(async (req, res) => {
         if (!isAdmin(req, url)) return send(res, 403, { ok: false, error: 'Unauthorized: Invalid Admin Key.' });
         const b = await readBody(req);
         const kickCfg = getConfig().kick || {};
-        const kickUser = String(b.kickUser || '').trim();
+        const kickUser = String(b.kickUser || '').trim().replace(/^@+/, '');
         const key = kickUser.toLowerCase();
-        const linkEntry = key ? kickData.links[key] : null;
+        let linkEntry = key ? kickData.links[key] : null;
 
         let player = String(b.player || (linkEntry && linkEntry.player) || '').trim();
         let edition = b.edition || (linkEntry && linkEntry.edition) || (player.startsWith('.') ? 'bedrock' : 'java');
@@ -986,8 +1037,32 @@ const server = http.createServer(async (req, res) => {
           return send(res, 404, {
             ok: false,
             code: 'NOT_LINKED',
-            error: `@${kickUser || 'Viewer'} Pehle apna Minecraft account link karo! Chat me likho: !link YourMinecraftName`
+            error: `@${kickUser || 'Viewer'} Pehle link karo: chat me "!claim YourMinecraftName" likho ya store.aagmc.fun/afk-zone pe link karo!`
           });
+        }
+
+        // Auto-link on 1-step "!claim PlayerName"
+        if (kickUser && b.player && !linkEntry) {
+          const cleanAuto = player.replace(/^\.+/, '').trim();
+          const edAuto = (b.edition === 'bedrock' || player.startsWith('.')) ? 'bedrock' : 'java';
+          const validAuto = edAuto === 'bedrock'
+            ? (cleanAuto && cleanAuto.length <= 16 && /^[A-Za-z0-9_ ]+$/.test(cleanAuto))
+            : NAME_RE.java.test(player);
+          if (!validAuto) {
+            return send(res, 400, { ok: false, error: `@${kickUser} Invalid Minecraft username.` });
+          }
+          linkEntry = kickData.links[key] = {
+            kickUser: kickUser,
+            player: cleanAuto,
+            edition: edAuto,
+            linkedAt: Date.now(),
+            updatedAt: Date.now(),
+            lastClaimAt: 0,
+            totalShardsEarned: 0,
+            claimsCount: 0
+          };
+          player = cleanAuto;
+          edition = edAuto;
         }
 
         const bypassCooldown = !!b.bypassCooldown;
