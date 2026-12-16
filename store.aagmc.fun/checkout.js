@@ -11,14 +11,14 @@
 
   var PACKAGES = {
     '7446855': { id: '7446855', name: '400 Shards', price: 29, label: '400 Shards' },
-    '7446857': { id: '7446857', name: '2,500 Shards', price: 99, label: '2,500 Shards' },
-    '7446858': { id: '7446858', name: '5,500 Shards', price: 199, label: '5,500 Shards' },
-    '7446861': { id: '7446861', name: '12,000 Shards', price: 399, label: '12,000 Shards' },
-    '7446862': { id: '7446862', name: '32,000 Shards', price: 999, label: '32,000 Shards' },
-    '7446865': { id: '7446865', name: '70,000 Shards', price: 1999, label: '70,000 Shards' },
-    '5999412': { id: '5999412', name: 'VIP Rank (30 Days)', price: 99, label: 'VIP Rank (30 Days)' },
-    '7446586': { id: '7446586', name: 'MVP Rank (30 Days)', price: 199, label: 'MVP Rank (30 Days)' },
-    '7706179': { id: '7706179', name: 'ELITE Rank (30 Days)', price: 499, label: 'ELITE Rank (30 Days)' },
+    '7446857': { id: '7446857', name: '2,500 Shards', price: 119, label: '2,500 Shards' },
+    '7446858': { id: '7446858', name: '5,500 Shards', price: 239, label: '5,500 Shards' },
+    '7446861': { id: '7446861', name: '12,000 Shards', price: 469, label: '12,000 Shards' },
+    '7446862': { id: '7446862', name: '32,000 Shards', price: 1199, label: '32,000 Shards' },
+    '7446865': { id: '7446865', name: '70,000 Shards', price: 2399, label: '70,000 Shards' },
+    '5999412': { id: '5999412', name: 'VIP Rank (30 Days)', price: 129, label: 'VIP Rank (30 Days)' },
+    '7446586': { id: '7446586', name: 'MVP Rank (30 Days)', price: 249, label: 'MVP Rank (30 Days)' },
+    '7706179': { id: '7706179', name: 'ELITE Rank + ELITE Kit', price: 599, label: 'ELITE Rank (30 Days) + Custom ELITE Kit' },
     '810000': { id: '810000', name: 'Common Crate Key', price: 9, label: '1x Common Crate Key' },
     '810001': { id: '810001', name: 'Prime Crate Key', price: 19, label: '1x Prime Crate Key' },
     '810002': { id: '810002', name: 'Crimson Crate Key', price: 39, label: '1x Crimson Crate Key' },
@@ -30,6 +30,26 @@
   var pollInterval = null;
   var currentOrderId = null;
   var currentScreenshotBase64 = null;
+  var appliedCreator = null;
+
+  // Capture ?code=CREATOR from URL referral links
+  try {
+    var urlParams = new URLSearchParams(window.location.search || '');
+    var refCode = (urlParams.get('code') || urlParams.get('ref') || '').trim().toUpperCase();
+    if (refCode && /^[A-Z0-9_]{2,16}$/.test(refCode)) {
+      localStorage.setItem('aag_creator_code', refCode);
+    }
+  } catch (e) {}
+
+  function getEffectivePrice() {
+    if (!activePkg) return 0;
+    var base = Number(activePkg.price) || 0;
+    if (appliedCreator && appliedCreator.discountPercent > 0) {
+      var disc = Math.floor((base * appliedCreator.discountPercent) / 100);
+      return Math.max(1, base - disc);
+    }
+    return base;
+  }
 
   function stopPolling() {
     if (pollInterval) {
@@ -304,6 +324,15 @@
               </div>
             </div>
 
+            <div class="aag-field-group">
+              <label class="aag-field-label">2. Creator Code (Optional &mdash; Get Instant Discount!)</label>
+              <div class="aag-user-row">
+                <input type="text" class="aag-input" id="aag-creator-input" placeholder="e.g. AAGOP" maxlength="16" style="text-transform:uppercase;" />
+                <button type="button" id="aag-creator-apply-btn" style="border:0; background:#1e293b; color:#38bdf8; font-weight:800; font-size:13px; padding:0 16px; border-radius:12px; cursor:pointer; border:1px solid #334155;">Apply</button>
+              </div>
+              <div id="aag-creator-status" style="font-size:12px; margin-top:6px; display:none;"></div>
+            </div>
+
             <div class="aag-pay-section">
               <div style="font-size:14px; font-weight:800; color:#38bdf8; margin-bottom:12px;">
                 ⚡ Scan &amp; Pay via UPI &bull; ₹<span id="aag-qr-price">29</span>
@@ -394,7 +423,19 @@
         if (pInput) {
           pInput.placeholder = (ed === 'bedrock') ? 'Your Bedrock Gamertag (e.g. Amit)' : 'Your Java Username';
         }
-        updateQrDisplay();
+        // Pre-fill saved Creator Code if present
+    var savedCreator = '';
+    try { savedCreator = localStorage.getItem('aag_creator_code') || ''; } catch (e) {}
+    var creatorInput = document.getElementById('aag-creator-input');
+    if (creatorInput) creatorInput.value = savedCreator;
+    if (savedCreator) applyCreatorCode(savedCreator);
+    else {
+      appliedCreator = null;
+      var cSt = document.getElementById('aag-creator-status');
+      if (cSt) cSt.style.display = 'none';
+    }
+
+    updateQrDisplay();
       });
     });
 
@@ -443,6 +484,77 @@
       e.stopPropagation();
       removeScreenshot();
     });
+
+    // Apply Creator Code
+    document.getElementById('aag-creator-apply-btn').addEventListener('click', function () {
+      var codeInput = document.getElementById('aag-creator-input');
+      applyCreatorCode((codeInput.value || '').trim());
+    });
+  }
+
+  function applyCreatorCode(rawCode) {
+    var cStatus = document.getElementById('aag-creator-status');
+    var code = String(rawCode || '').trim().toUpperCase();
+    if (!code) {
+      appliedCreator = null;
+      try { localStorage.removeItem('aag_creator_code'); } catch (e) {}
+      if (cStatus) { cStatus.style.display = 'none'; cStatus.textContent = ''; }
+      // Pre-fill saved Creator Code if present
+    var savedCreator = '';
+    try { savedCreator = localStorage.getItem('aag_creator_code') || ''; } catch (e) {}
+    var creatorInput = document.getElementById('aag-creator-input');
+    if (creatorInput) creatorInput.value = savedCreator;
+    if (savedCreator) applyCreatorCode(savedCreator);
+    else {
+      appliedCreator = null;
+      var cSt = document.getElementById('aag-creator-status');
+      if (cSt) cSt.style.display = 'none';
+    }
+
+    updateQrDisplay();
+      return;
+    }
+    if (cStatus) {
+      cStatus.style.display = 'block';
+      cStatus.style.color = '#7dd3fc';
+      cStatus.textContent = 'Checking creator code...';
+    }
+    fetch(getApiUrl() + '/api/creator/validate?code=' + encodeURIComponent(code))
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        if (res && res.ok) {
+          appliedCreator = { code: res.code, name: res.name, discountPercent: res.discountPercent };
+          try { localStorage.setItem('aag_creator_code', res.code); } catch (e) {}
+          if (cStatus) {
+            cStatus.style.display = 'block';
+            cStatus.style.color = '#34d399';
+            cStatus.textContent = '✓ Code ' + res.code + ' applied! (' + res.discountPercent + '% OFF)';
+          }
+        } else {
+          appliedCreator = null;
+          if (cStatus) {
+            cStatus.style.display = 'block';
+            cStatus.style.color = '#fca5a5';
+            cStatus.textContent = (res && res.error) ? res.error : 'Invalid Creator Code.';
+          }
+        }
+        // Pre-fill saved Creator Code if present
+    var savedCreator = '';
+    try { savedCreator = localStorage.getItem('aag_creator_code') || ''; } catch (e) {}
+    var creatorInput = document.getElementById('aag-creator-input');
+    if (creatorInput) creatorInput.value = savedCreator;
+    if (savedCreator) applyCreatorCode(savedCreator);
+    else {
+      appliedCreator = null;
+      var cSt = document.getElementById('aag-creator-status');
+      if (cSt) cSt.style.display = 'none';
+    }
+
+    updateQrDisplay();
+      })
+      .catch(function () {
+        if (cStatus) { cStatus.style.display = 'none'; }
+      });
   }
 
   function handleFileSelect(file) {
@@ -544,15 +656,25 @@
     var qrImg = document.getElementById('aag-qr-img');
     if (!qrImg || !activePkg) return;
 
+    var finalPrice = getEffectivePrice();
+    var pkgPriceEl = document.getElementById('aag-modal-pkg-price');
+    if (pkgPriceEl) {
+      if (appliedCreator && finalPrice < activePkg.price) {
+        pkgPriceEl.innerHTML = '<span style="text-decoration:line-through;opacity:0.5;font-size:14px;margin-right:6px;">₹' + activePkg.price + '</span>₹' + finalPrice;
+      } else {
+        pkgPriceEl.textContent = '₹' + finalPrice;
+      }
+    }
+
     var qrPriceEl = document.getElementById('aag-qr-price');
-    if (qrPriceEl) qrPriceEl.textContent = activePkg.price;
+    if (qrPriceEl) qrPriceEl.textContent = finalPrice;
 
     var player = (document.getElementById('aag-player-input').value || 'player').trim();
     var previewEl = document.getElementById('aag-note-player-preview');
     if (previewEl) previewEl.textContent = player;
     var upiUri = 'upi://pay?pa=' + encodeURIComponent(UPI_VPA) +
                  '&pn=' + encodeURIComponent(UPI_NAME) +
-                 '&am=' + activePkg.price +
+                 '&am=' + finalPrice +
                  '&cu=INR' +
                  '&tn=' + encodeURIComponent('AAG_' + activePkg.id + '_' + player);
     qrImg.src = 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=' + encodeURIComponent(upiUri);
@@ -599,11 +721,35 @@
       });
     }
 
+    // Pre-fill saved Creator Code if present
+    var savedCreator = '';
+    try { savedCreator = localStorage.getItem('aag_creator_code') || ''; } catch (e) {}
+    var creatorInput = document.getElementById('aag-creator-input');
+    if (creatorInput) creatorInput.value = savedCreator;
+    if (savedCreator) applyCreatorCode(savedCreator);
+    else {
+      appliedCreator = null;
+      var cSt = document.getElementById('aag-creator-status');
+      if (cSt) cSt.style.display = 'none';
+    }
+
     updateQrDisplay();
 
     // Listen to player name changes to refresh note in dynamic QR
     playerInput.oninput = function () {
-      updateQrDisplay();
+      // Pre-fill saved Creator Code if present
+    var savedCreator = '';
+    try { savedCreator = localStorage.getItem('aag_creator_code') || ''; } catch (e) {}
+    var creatorInput = document.getElementById('aag-creator-input');
+    if (creatorInput) creatorInput.value = savedCreator;
+    if (savedCreator) applyCreatorCode(savedCreator);
+    else {
+      appliedCreator = null;
+      var cSt = document.getElementById('aag-creator-status');
+      if (cSt) cSt.style.display = 'none';
+    }
+
+    updateQrDisplay();
     };
 
     var overlay = document.getElementById('aag-checkout-modal-overlay');
@@ -678,6 +824,7 @@
       edition: edition,
       packageId: activePkg.id,
       utr: utr,
+      creatorCode: appliedCreator ? appliedCreator.code : '',
       screenshot: currentScreenshotBase64
     };
 
@@ -699,7 +846,8 @@
         btn.disabled = false;
         btn.innerHTML = '<span>✅</span><span>Yes, I Have Paid</span>';
         if (data && data.ok) {
-          renderPendingView(data.orderId, player, data.package || activePkg.name, activePkg.price);
+          var finalPaid = data.price || getEffectivePrice();
+          renderPendingView(data.orderId, player, data.package || activePkg.name, finalPaid);
           startOrderStatusPolling(data.orderId, player, data.package || activePkg.name);
         } else {
           statusEl.className = 'aag-status-msg error';

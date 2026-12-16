@@ -21,7 +21,7 @@
     "7446857": {
       "id": "7446857",
       "name": "2,500 Shards",
-      "price": 99,
+      "price": 119,
       "label": "2,500 Shards",
       "commands": [
         "addshards {player} 2500"
@@ -30,7 +30,7 @@
     "7446858": {
       "id": "7446858",
       "name": "5,500 Shards",
-      "price": 199,
+      "price": 239,
       "label": "5,500 Shards",
       "commands": [
         "addshards {player} 5500"
@@ -39,7 +39,7 @@
     "7446861": {
       "id": "7446861",
       "name": "12,000 Shards",
-      "price": 399,
+      "price": 469,
       "label": "12,000 Shards",
       "commands": [
         "addshards {player} 12000"
@@ -48,7 +48,7 @@
     "7446862": {
       "id": "7446862",
       "name": "32,000 Shards",
-      "price": 999,
+      "price": 1199,
       "label": "32,000 Shards",
       "commands": [
         "addshards {player} 32000"
@@ -57,7 +57,7 @@
     "7446865": {
       "id": "7446865",
       "name": "70,000 Shards",
-      "price": 1999,
+      "price": 2399,
       "label": "70,000 Shards",
       "commands": [
         "addshards {player} 70000"
@@ -66,7 +66,7 @@
     "5999412": {
       "id": "5999412",
       "name": "VIP Rank",
-      "price": 99,
+      "price": 129,
       "label": "VIP Rank (30 Days)",
       "commands": [
         "lp user {player} parent addtemp vip 30d accumulate",
@@ -76,7 +76,7 @@
     "7446586": {
       "id": "7446586",
       "name": "MVP Rank",
-      "price": 199,
+      "price": 249,
       "label": "MVP Rank (30 Days)",
       "commands": [
         "lp user {player} parent addtemp mvp 30d accumulate",
@@ -85,12 +85,23 @@
     },
     "7706179": {
       "id": "7706179",
-      "name": "ELITE Rank",
-      "price": 499,
-      "label": "ELITE Rank (30 Days)",
+      "name": "ELITE Rank + ELITE Kit",
+      "price": 599,
+      "label": "ELITE Rank (30 Days) + Custom ELITE Kit",
       "commands": [
         "lp user {player} parent addtemp elite 30d accumulate",
-        "addshards {player} 5000"
+        "addshards {player} 5000",
+        "crate key {player} gold 1",
+        "minecraft:give {player} minecraft:netherite_helmet[minecraft:enchantments={\"minecraft:protection\":4,\"minecraft:unbreaking\":3,\"minecraft:mending\":1}] 1",
+        "minecraft:give {player} minecraft:netherite_chestplate[minecraft:enchantments={\"minecraft:protection\":4,\"minecraft:unbreaking\":3,\"minecraft:mending\":1}] 1",
+        "minecraft:give {player} minecraft:netherite_leggings[minecraft:enchantments={\"minecraft:protection\":4,\"minecraft:unbreaking\":3,\"minecraft:mending\":1}] 1",
+        "minecraft:give {player} minecraft:netherite_boots[minecraft:enchantments={\"minecraft:protection\":4,\"minecraft:unbreaking\":3,\"minecraft:mending\":1,\"minecraft:feather_falling\":4}] 1",
+        "minecraft:give {player} minecraft:netherite_sword[minecraft:enchantments={\"minecraft:sharpness\":5,\"minecraft:unbreaking\":3,\"minecraft:fire_aspect\":2,\"minecraft:mending\":1}] 1",
+        "minecraft:give {player} minecraft:netherite_pickaxe[minecraft:enchantments={\"minecraft:efficiency\":5,\"minecraft:fortune\":3,\"minecraft:unbreaking\":3,\"minecraft:mending\":1}] 1",
+        "minecraft:give {player} minecraft:totem_of_undying 2",
+        "minecraft:give {player} minecraft:golden_apple 16",
+        "minecraft:give {player} minecraft:enchanted_golden_apple 2",
+        "minecraft:give {player} minecraft:ender_pearl 16"
       ]
     },
     "810000": {
@@ -187,6 +198,12 @@
     "cooldownMinutes": 5,
     "clientId": "",
     "clientSecret": ""
+  },
+  "creatorProgram": {
+    "enabled": true,
+    "minPayout": 0,
+    "defaultDiscountPercent": 8,
+    "defaultCommissionPercent": 18
   },
   "links": {
     "link1": {

@@ -84,7 +84,51 @@ const codesDb = makeDb(path.join(DATA_DIR, 'codes.json'));
 const utrsDb = makeDb(path.join(DATA_DIR, 'utrs.json'));
 const ordersDb = makeDb(path.join(DATA_DIR, 'orders.json'));
 const kickDb = makeDb(path.join(DATA_DIR, 'kick_links.json'));
+const creatorsDb = makeDb(path.join(DATA_DIR, 'creators.json'));
 const users = usersDb.data, codes = codesDb.data, utrs = utrsDb.data, orders = ordersDb.data;
+const creators = creatorsDb.data;
+if (Object.keys(creators).length === 0) {
+  creators['AAGOP'] = {
+    code: 'AAGOP',
+    name: 'AAG OP',
+    pin: '0408',
+    upiId: '6295282909@fam',
+    discountPercent: 8,
+    commissionPercent: 18,
+    active: true,
+    totalOrders: 0,
+    totalSales: 0,
+    pendingPayout: 0,
+    paidPayout: 0,
+    history: [],
+    createdAt: Date.now()
+  };
+  creatorsDb.save();
+}
+
+function creditCreatorCommission(ord) {
+  if (!ord || !ord.creatorCode || ord.commissionCredited) return;
+  const c = creators[String(ord.creatorCode).toUpperCase()];
+  if (!c) return;
+  const comm = Number(ord.commissionAmount) || 0;
+  c.totalOrders = (c.totalOrders || 0) + 1;
+  c.totalSales = (c.totalSales || 0) + (Number(ord.price) || 0);
+  c.pendingPayout = (c.pendingPayout || 0) + comm;
+  c.history = c.history || [];
+  c.history.unshift({
+    orderId: ord.id,
+    player: ord.player,
+    packageName: ord.packageName,
+    paidAmount: ord.price,
+    commission: comm,
+    at: Date.now()
+  });
+  if (c.history.length > 50) c.history.length = 50;
+  ord.commissionCredited = true;
+  creatorsDb.save();
+  ordersDb.save();
+  console.log(`[CREATOR COMMISSION] Code ${c.code} earned ₹${comm} from Order ${ord.id} (${ord.player})`);
+}
 const kickData = kickDb.data;
 if (!kickData.links) kickData.links = {};
 if (!kickData.stream) kickData.stream = { isLive: false, channel: '', title: '', viewers: 0, updatedAt: 0, source: 'init' };
@@ -152,14 +196,34 @@ function fetchKickChannelStatus(channelSlug) {
 
 const DEFAULT_PACKAGES = {
   '7446855': { id: '7446855', name: '400 Shards', price: 29, label: '400 Shards', commands: ['addshards {player} 400'] },
-  '7446857': { id: '7446857', name: '2,500 Shards', price: 99, label: '2,500 Shards', commands: ['addshards {player} 2500'] },
-  '7446858': { id: '7446858', name: '5,500 Shards', price: 199, label: '5,500 Shards', commands: ['addshards {player} 5500'] },
-  '7446861': { id: '7446861', name: '12,000 Shards', price: 399, label: '12,000 Shards', commands: ['addshards {player} 12000'] },
-  '7446862': { id: '7446862', name: '32,000 Shards', price: 999, label: '32,000 Shards', commands: ['addshards {player} 32000'] },
-  '7446865': { id: '7446865', name: '70,000 Shards', price: 1999, label: '70,000 Shards', commands: ['addshards {player} 70000'] },
-  '5999412': { id: '5999412', name: 'VIP Rank', price: 99, label: 'VIP Rank (30 Days)', commands: ['lp user {player} parent addtemp vip 30d accumulate', 'addshards {player} 500'] },
-  '7446586': { id: '7446586', name: 'MVP Rank', price: 199, label: 'MVP Rank (30 Days)', commands: ['lp user {player} parent addtemp mvp 30d accumulate', 'addshards {player} 1500'] },
-  '7706179': { id: '7706179', name: 'ELITE Rank', price: 499, label: 'ELITE Rank (30 Days)', commands: ['lp user {player} parent addtemp elite 30d accumulate', 'addshards {player} 5000'] },
+  '7446857': { id: '7446857', name: '2,500 Shards', price: 119, label: '2,500 Shards', commands: ['addshards {player} 2500'] },
+  '7446858': { id: '7446858', name: '5,500 Shards', price: 239, label: '5,500 Shards', commands: ['addshards {player} 5500'] },
+  '7446861': { id: '7446861', name: '12,000 Shards', price: 469, label: '12,000 Shards', commands: ['addshards {player} 12000'] },
+  '7446862': { id: '7446862', name: '32,000 Shards', price: 1199, label: '32,000 Shards', commands: ['addshards {player} 32000'] },
+  '7446865': { id: '7446865', name: '70,000 Shards', price: 2399, label: '70,000 Shards', commands: ['addshards {player} 70000'] },
+  '5999412': { id: '5999412', name: 'VIP Rank', price: 129, label: 'VIP Rank (30 Days)', commands: ['lp user {player} parent addtemp vip 30d accumulate', 'addshards {player} 500'] },
+  '7446586': { id: '7446586', name: 'MVP Rank', price: 249, label: 'MVP Rank (30 Days)', commands: ['lp user {player} parent addtemp mvp 30d accumulate', 'addshards {player} 1500'] },
+  '7706179': {
+    id: '7706179',
+    name: 'ELITE Rank + ELITE Kit',
+    price: 599,
+    label: 'ELITE Rank (30 Days) + Custom ELITE Kit',
+    commands: [
+      'lp user {player} parent addtemp elite 30d accumulate',
+      'addshards {player} 5000',
+      'crate key {player} gold 1',
+      'minecraft:give {player} minecraft:netherite_helmet[minecraft:enchantments={"minecraft:protection":4,"minecraft:unbreaking":3,"minecraft:mending":1}] 1',
+      'minecraft:give {player} minecraft:netherite_chestplate[minecraft:enchantments={"minecraft:protection":4,"minecraft:unbreaking":3,"minecraft:mending":1}] 1',
+      'minecraft:give {player} minecraft:netherite_leggings[minecraft:enchantments={"minecraft:protection":4,"minecraft:unbreaking":3,"minecraft:mending":1}] 1',
+      'minecraft:give {player} minecraft:netherite_boots[minecraft:enchantments={"minecraft:protection":4,"minecraft:unbreaking":3,"minecraft:mending":1,"minecraft:feather_falling":4}] 1',
+      'minecraft:give {player} minecraft:netherite_sword[minecraft:enchantments={"minecraft:sharpness":5,"minecraft:unbreaking":3,"minecraft:fire_aspect":2,"minecraft:mending":1}] 1',
+      'minecraft:give {player} minecraft:netherite_pickaxe[minecraft:enchantments={"minecraft:efficiency":5,"minecraft:fortune":3,"minecraft:unbreaking":3,"minecraft:mending":1}] 1',
+      'minecraft:give {player} minecraft:totem_of_undying 2',
+      'minecraft:give {player} minecraft:golden_apple 16',
+      'minecraft:give {player} minecraft:enchanted_golden_apple 2',
+      'minecraft:give {player} minecraft:ender_pearl 16'
+    ]
+  },
   '810000': { id: '810000', name: 'Common Crate Key', price: 9, label: '1x Common Crate Key', commands: ['crate key {player} common 1'] },
   '810001': { id: '810001', name: 'Prime Crate Key', price: 19, label: '1x Prime Crate Key', commands: ['crate key {player} prime 1'] },
   '810002': { id: '810002', name: 'Crimson Crate Key', price: 39, label: '1x Crimson Crate Key', commands: ['crate key {player} crimson 1'] },
@@ -191,6 +255,14 @@ function sendDiscordWebhook(order) {
       timestamp: new Date().toISOString(),
       footer: { text: 'AAG MC Store • 1-Click Verification' }
     };
+
+    if (order.creatorCode) {
+      embedObj.fields.push({
+        name: 'Creator Code',
+        value: `\`${order.creatorCode}\` (Commission: **₹${order.commissionAmount || 0}**)`,
+        inline: false
+      });
+    }
 
     if (order.receiptUrl) {
       embedObj.image = { url: `${baseUrl}${order.receiptUrl}` };
@@ -1546,6 +1618,22 @@ const server = http.createServer(async (req, res) => {
           return send(res, 400, { ok: false, error: 'Invalid store package selected.' });
         }
 
+        // Creator Code Discount & Commission Calculation
+        const rawCode = String(body.creatorCode || '').trim().toUpperCase();
+        const creatorCfg = CONFIG.creatorProgram || { enabled: true, defaultDiscountPercent: 8, defaultCommissionPercent: 18 };
+        let appliedCreator = null;
+        let discountAmount = 0;
+        let finalPrice = Number(pkg.price) || 0;
+        let commissionAmount = 0;
+        if (creatorCfg.enabled !== false && rawCode && creators[rawCode] && creators[rawCode].active !== false) {
+          appliedCreator = creators[rawCode];
+          const discPct = Number(appliedCreator.discountPercent ?? creatorCfg.defaultDiscountPercent ?? 8);
+          const commPct = Number(appliedCreator.commissionPercent ?? creatorCfg.defaultCommissionPercent ?? 18);
+          discountAmount = Math.floor((finalPrice * discPct) / 100);
+          finalPrice = Math.max(1, finalPrice - discountAmount);
+          commissionAmount = Math.round((finalPrice * commPct) / 100);
+        }
+
         // Optional UTR Handling
         const rawUtr = String(utr || '').trim().replace(/[^0-9A-Za-z]/g, '').toUpperCase();
         const hasUtr = rawUtr.length >= 6;
@@ -1618,7 +1706,12 @@ const server = http.createServer(async (req, res) => {
           edition: ed,
           packageId: String(packageId),
           packageName: pkg.name,
-          price: pkg.price,
+          originalPrice: pkg.price,
+          price: finalPrice,
+          discountAmount: discountAmount,
+          creatorCode: appliedCreator ? appliedCreator.code : null,
+          commissionAmount: commissionAmount,
+          commissionCredited: false,
           label: pkg.label || pkg.name,
           commands: (pkg.commands || ['addshards {player} 400']).map(c => c.replace(/\{player\}/g, inGamePlayer)),
           utr: finalUtr,
@@ -1639,14 +1732,15 @@ const server = http.createServer(async (req, res) => {
         // Send Discord Webhook alert to Admin with 1-click Approval
         sendDiscordWebhook(order);
 
-        console.log(`[STORE ORDER PENDING] Order ${orderId}: Player ${player} (${ed}) submitted Rs.${pkg.price} for ${pkg.name}. Mode: ${hasUtr ? 'UTR ' + rawUtr : 'Direct UPI'}`);
+        console.log(`[STORE ORDER PENDING] Order ${orderId}: Player ${player} (${ed}) submitted Rs.${finalPrice} (orig Rs.${pkg.price}) for ${pkg.name}.${appliedCreator ? ' Creator: ' + appliedCreator.code : ''}`);
 
         return send(res, 200, {
           ok: true,
           status: 'PENDING',
           orderId: orderId,
           package: pkg.name,
-          price: pkg.price,
+          price: finalPrice,
+          creatorCode: appliedCreator ? appliedCreator.code : null,
           message: 'Your request has been submitted for moderation.'
         });
       }
@@ -1688,6 +1782,7 @@ const server = http.createServer(async (req, res) => {
           ord.status = 'APPROVED';
           ord.approvedAt = Date.now();
           ordersDb.save();
+          creditCreatorCommission(ord);
 
           // Queue reward to player account for Minecraft auto-delivery
           const cleanName = (ord.player || '').replace(/^\.+/, '');
@@ -1796,6 +1891,7 @@ const server = http.createServer(async (req, res) => {
           ord.status = 'APPROVED';
           ord.approvedAt = Date.now();
           ordersDb.save();
+          creditCreatorCommission(ord);
 
           // Queue reward to player
           const cleanName = (ord.player || '').replace(/^\.+/, '');
@@ -1837,6 +1933,99 @@ const server = http.createServer(async (req, res) => {
         }
 
         return send(res, 400, { ok: false, error: 'Invalid action. Must be approve or reject.' });
+      }
+
+      // ---------- Creator Program: Validate, Stats & Admin Management ----------
+      if (req.method === 'GET' && url.pathname === '/api/creator/validate') {
+        const code = String(url.searchParams.get('code') || '').trim().toUpperCase();
+        const c = code && creators[code];
+        if (!c || c.active === false) {
+          return send(res, 404, { ok: false, error: 'Invalid or inactive Creator Code.' });
+        }
+        const creatorCfg = CONFIG.creatorProgram || { defaultDiscountPercent: 8 };
+        return send(res, 200, {
+          ok: true,
+          code: c.code,
+          name: c.name,
+          discountPercent: Number(c.discountPercent ?? creatorCfg.defaultDiscountPercent ?? 8)
+        });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/creator/stats') {
+        const b = await readBody(req);
+        const code = String(b.code || '').trim().toUpperCase();
+        const pin = String(b.pin || '').trim();
+        const c = code && creators[code];
+        if (!c || c.pin !== pin) {
+          return send(res, 403, { ok: false, error: 'Invalid Creator Code ya PIN.' });
+        }
+        if (typeof b.upiId === 'string' && b.upiId.trim()) {
+          c.upiId = b.upiId.trim();
+          creatorsDb.save();
+        }
+        const creatorCfg = CONFIG.creatorProgram || { minPayout: 0 };
+        return send(res, 200, {
+          ok: true,
+          minPayout: Number(creatorCfg.minPayout ?? 0),
+          creator: {
+            code: c.code,
+            name: c.name,
+            upiId: c.upiId || '',
+            discountPercent: c.discountPercent,
+            commissionPercent: c.commissionPercent,
+            totalOrders: c.totalOrders || 0,
+            totalSales: c.totalSales || 0,
+            pendingPayout: c.pendingPayout || 0,
+            paidPayout: c.paidPayout || 0,
+            history: (c.history || []).slice(0, 20)
+          }
+        });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/admin/creators') {
+        if (!isAdmin(req, url)) return send(res, 403, { ok: false, error: 'Unauthorized: Invalid Admin Key.' });
+        return send(res, 200, { ok: true, creators: Object.values(creators) });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/admin/creator/create') {
+        if (!isAdmin(req, url)) return send(res, 403, { ok: false, error: 'Unauthorized: Invalid Admin Key.' });
+        const b = await readBody(req);
+        const code = String(b.code || '').trim().toUpperCase().replace(/[^A-Z0-9_]/g, '');
+        if (!code || code.length < 2 || code.length > 16) {
+          return send(res, 400, { ok: false, error: 'Creator code must be 2-16 letters/numbers.' });
+        }
+        const creatorCfg = CONFIG.creatorProgram || { defaultDiscountPercent: 8, defaultCommissionPercent: 18 };
+        const existing = creators[code];
+        creators[code] = {
+          code: code,
+          name: String(b.name || code).trim(),
+          pin: String(b.pin || (existing && existing.pin) || '1234').trim(),
+          upiId: String(b.upiId || (existing && existing.upiId) || '').trim(),
+          discountPercent: Number(b.discountPercent ?? (existing && existing.discountPercent) ?? creatorCfg.defaultDiscountPercent ?? 8),
+          commissionPercent: Number(b.commissionPercent ?? (existing && existing.commissionPercent) ?? creatorCfg.defaultCommissionPercent ?? 18),
+          active: b.active !== false,
+          totalOrders: existing ? (existing.totalOrders || 0) : 0,
+          totalSales: existing ? (existing.totalSales || 0) : 0,
+          pendingPayout: existing ? (existing.pendingPayout || 0) : 0,
+          paidPayout: existing ? (existing.paidPayout || 0) : 0,
+          history: existing ? (existing.history || []) : [],
+          createdAt: existing ? existing.createdAt : Date.now()
+        };
+        creatorsDb.save();
+        return send(res, 200, { ok: true, creator: creators[code] });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/admin/creator/payout') {
+        if (!isAdmin(req, url)) return send(res, 403, { ok: false, error: 'Unauthorized: Invalid Admin Key.' });
+        const b = await readBody(req);
+        const code = String(b.code || '').trim().toUpperCase();
+        const c = code && creators[code];
+        if (!c) return send(res, 404, { ok: false, error: 'Creator not found.' });
+        const amount = b.amount ? Math.min(c.pendingPayout || 0, Number(b.amount)) : (c.pendingPayout || 0);
+        c.pendingPayout = Math.max(0, (c.pendingPayout || 0) - amount);
+        c.paidPayout = (c.paidPayout || 0) + amount;
+        creatorsDb.save();
+        return send(res, 200, { ok: true, paid: amount, pendingPayout: c.pendingPayout, paidPayout: c.paidPayout });
       }
 
       // ---------- Admin: Users list ----------
