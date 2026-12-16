@@ -87,24 +87,37 @@ const kickDb = makeDb(path.join(DATA_DIR, 'kick_links.json'));
 const creatorsDb = makeDb(path.join(DATA_DIR, 'creators.json'));
 const users = usersDb.data, codes = codesDb.data, utrs = utrsDb.data, orders = ordersDb.data;
 const creators = creatorsDb.data;
-if (Object.keys(creators).length === 0) {
-  creators['AAGOP'] = {
-    code: 'AAGOP',
-    name: 'AAG OP',
-    pin: '0408',
-    upiId: '6295282909@fam',
-    discountPercent: 8,
-    commissionPercent: 18,
-    active: true,
-    totalOrders: 0,
-    totalSales: 0,
-    pendingPayout: 0,
-    paidPayout: 0,
-    history: [],
-    createdAt: Date.now()
-  };
-  creatorsDb.save();
+const DEFAULT_CREATORS = [
+  { code: 'AAGOP', name: 'AAG OP', pin: '0408', upiId: '6295282909@fam' },
+  { code: 'ABHAURAJ', name: 'Abhauraj', pin: '1234', upiId: '' },
+  { code: 'KARTIK', name: 'Kartik', pin: '1234', upiId: '' },
+  { code: 'TEAM_DADDIES', name: 'Team Daddies', pin: '1234', upiId: '' }
+];
+let creatorsSeeded = false;
+for (const dc of DEFAULT_CREATORS) {
+  if (!creators[dc.code]) {
+    creators[dc.code] = {
+      code: dc.code,
+      name: dc.name,
+      pin: dc.pin,
+      upiId: dc.upiId,
+      discountPercent: 10,
+      commissionPercent: 18,
+      active: true,
+      totalOrders: 0,
+      totalSales: 0,
+      pendingPayout: 0,
+      paidPayout: 0,
+      history: [],
+      createdAt: Date.now()
+    };
+    creatorsSeeded = true;
+  } else if (creators[dc.code].discountPercent === 8) {
+    creators[dc.code].discountPercent = 10;
+    creatorsSeeded = true;
+  }
 }
+if (creatorsSeeded) creatorsDb.save();
 
 function creditCreatorCommission(ord) {
   if (!ord || !ord.creatorCode || ord.commissionCredited) return;
@@ -302,7 +315,7 @@ function limited(ip) {
   const now = Date.now(), e = hits.get(ip) || { n: 0, t: now };
   if (now - e.t > 60000) { e.n = 0; e.t = now; }
   e.n++; hits.set(ip, e);
-  return e.n > 120;
+  return e.n > 300;
 }
 setInterval(() => { const now = Date.now(); for (const [k, v] of hits) if (now - v.t > 120000) hits.delete(k); }, 120000).unref();
 
@@ -695,8 +708,10 @@ function cleanAfkLocks(now) {
 const server = http.createServer(async (req, res) => {
   const ip = getClientIp(req);
   if (req.method === 'OPTIONS') return send(res, 204, {});
-  if (limited(ip)) return send(res, 429, { ok: false, error: 'Too many requests, please slow down.' });
   const url = new URL(req.url, 'http://' + (req.headers.host || 'localhost:3000'));
+  if (url.pathname.startsWith('/api/') && !isAdmin(req, url) && limited(ip)) {
+    return send(res, 429, { ok: false, error: 'Too many requests, please slow down.' });
+  }
 
   try {
     // ==========================================

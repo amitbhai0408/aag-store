@@ -520,7 +520,11 @@
       cStatus.textContent = 'Checking creator code...';
     }
     fetch(getApiUrl() + '/api/creator/validate?code=' + encodeURIComponent(code))
-      .then(function (r) { return r.json(); })
+      .then(function (r) {
+        return r.text().then(function (t) {
+          try { return JSON.parse(t); } catch (e) { return { ok: false, error: 'Code verify nahi ho paya (' + r.status + ').' }; }
+        });
+      })
       .then(function (res) {
         if (res && res.ok) {
           appliedCreator = { code: res.code, name: res.name, discountPercent: res.discountPercent };
@@ -677,7 +681,20 @@
                  '&am=' + finalPrice +
                  '&cu=INR' +
                  '&tn=' + encodeURIComponent('AAG_' + activePkg.id + '_' + player);
-    qrImg.src = 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=' + encodeURIComponent(upiUri);
+
+    var primaryQr = 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=' + encodeURIComponent(upiUri);
+    var fallbackQr = 'https://quickchart.io/qr?size=220&text=' + encodeURIComponent(upiUri);
+    qrImg.dataset.fallbackStep = '0';
+    qrImg.onerror = function () {
+      if (qrImg.dataset.fallbackStep === '0') {
+        qrImg.dataset.fallbackStep = '1';
+        qrImg.src = fallbackQr;
+      } else if (qrImg.dataset.fallbackStep === '1') {
+        qrImg.dataset.fallbackStep = '2';
+        qrImg.src = FAMPAY_IMG;
+      }
+    };
+    qrImg.src = primaryQr;
 
     var intentBtn = document.getElementById('aag-mobile-pay-btn');
     if (intentBtn) intentBtn.href = upiUri;
