@@ -89,11 +89,16 @@ const users = usersDb.data, codes = codesDb.data, utrs = utrsDb.data, orders = o
 const creators = creatorsDb.data;
 const DEFAULT_CREATORS = [
   { code: 'AAGOP', name: 'AAG OP', pin: '0408', upiId: '6295282909@fam' },
-  { code: 'ABHAURAJ', name: 'Abhauraj', pin: '1234', upiId: '' },
+  { code: 'ABHAYRAJ', name: 'Abhayraj', pin: '1234', upiId: '' },
   { code: 'KARTIK', name: 'Kartik', pin: '1234', upiId: '' },
   { code: 'TEAM_DADDIES', name: 'Team Daddies', pin: '1234', upiId: '' }
 ];
 let creatorsSeeded = false;
+if (creators['ABHAURAJ'] && !creators['ABHAYRAJ']) {
+  creators['ABHAYRAJ'] = Object.assign({}, creators['ABHAURAJ'], { code: 'ABHAYRAJ', name: 'Abhayraj' });
+  delete creators['ABHAURAJ'];
+  creatorsSeeded = true;
+}
 for (const dc of DEFAULT_CREATORS) {
   if (!creators[dc.code]) {
     creators[dc.code] = {
