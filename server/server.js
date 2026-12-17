@@ -1000,11 +1000,13 @@ const server = http.createServer(async (req, res) => {
         const b = await readBody(req);
         const kickCfg = getConfig().kick || {};
         const channel = String(b.channel || (kickData.stream && kickData.stream.channel) || kickCfg.channel || 'aagop04').trim().toLowerCase();
+        const wasLive = !!(kickData.stream && kickData.stream.isLive);
         kickData.stream = {
           isLive: !!b.isLive,
           channel: channel,
           title: String(b.title || ''),
           viewers: Number(b.viewers) || 0,
+          startedAt: (!!b.isLive && !wasLive) ? Date.now() : ((kickData.stream && kickData.stream.startedAt) || Date.now()),
           updatedAt: Date.now(),
           source: 'streamerbot'
         };
@@ -1114,6 +1116,24 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
+      // ---------- Kick: Track Viewer Watch Start on Normal Chat ----------
+      if (req.method === 'POST' && url.pathname === '/api/kick/ping') {
+        if (!isAdmin(req, url)) return send(res, 403, { ok: false, error: 'Unauthorized: Invalid Admin Key.' });
+        const b = await readBody(req);
+        const kickUser = String(b.kickUser || '').trim().replace(/^@+/, '');
+        const key = kickUser.toLowerCase();
+        const linkEntry = key ? kickData.links[key] : null;
+        if (linkEntry) {
+          const now = Date.now();
+          if (!linkEntry.watchStartedAt || (now - (linkEntry.lastActiveAt || 0) > 3 * 3600 * 1000)) {
+            linkEntry.watchStartedAt = now;
+          }
+          linkEntry.lastActiveAt = now;
+          kickDb.save();
+        }
+        return send(res, 200, { ok: true, linked: !!linkEntry });
+      }
+
       // ---------- Kick: Claim / Deliver Shards Reward (!claim or Channel Reward) ----------
       if (req.method === 'POST' && url.pathname === '/api/kick/reward') {
         if (!isAdmin(req, url)) return send(res, 403, { ok: false, error: 'Unauthorized: Invalid Admin Key.' });
@@ -1159,7 +1179,10 @@ const server = http.createServer(async (req, res) => {
         }
 
         const bypassCooldown = !!b.bypassCooldown;
-        const cooldownMs = (Number(kickCfg.cooldownMinutes) || 5) * 60 * 1000;
+        const minMinutes = Number(kickCfg.minMinutes) || Number(kickCfg.cooldownMinutes) || 5;
+        const maxMinutes = Number(kickCfg.maxMinutesPerClaim) || 120;
+        const shardsPerMin = Number(kickCfg.shardsPerMinute) || 1;
+        const cooldownMs = minMinutes * 60 * 1000;
         const now = Date.now();
         if (!bypassCooldown && linkEntry && linkEntry.lastClaimAt && (now - linkEntry.lastClaimAt < cooldownMs)) {
           const waitSec = Math.ceil((cooldownMs - (now - linkEntry.lastClaimAt)) / 1000);
@@ -1174,8 +1197,20 @@ const server = http.createServer(async (req, res) => {
           });
         }
 
-        const shards = Math.max(1, Math.min(10000, Number(b.shards) || Number(kickCfg.rewardPerClaim) || 5));
-        const reason = String(b.reason || 'Kick Stream Reward').trim();
+        let awardedMins = minMinutes;
+        let shards = Number(b.shards) || 0;
+        if (shards <= 0) {
+          const streamStart = (kickData.stream && kickData.stream.isLive && kickData.stream.startedAt) ? kickData.stream.startedAt : 0;
+          const baseTime = Math.max(
+            (linkEntry && linkEntry.lastClaimAt) || 0,
+            (linkEntry && linkEntry.watchStartedAt) || 0,
+            streamStart
+          );
+          const elapsedMins = baseTime > 0 ? Math.floor((now - baseTime) / 60000) : minMinutes;
+          awardedMins = Math.max(minMinutes, Math.min(maxMinutes, elapsedMins));
+          shards = Math.max(1, Math.min(10000, awardedMins * shardsPerMin));
+        }
+        const reason = String(b.reason || `${awardedMins}m Kick Stream`).trim();
 
         const cleanName = player.replace(/^\.+/, '').trim();
         const userId = `${edition}:${cleanName.toLowerCase()}`;
@@ -1215,7 +1250,8 @@ const server = http.createServer(async (req, res) => {
           ok: true,
           player: inGamePlayer,
           shards: shards,
-          message: `@${kickUser || cleanName} +${shards} Shards sent to ${inGamePlayer} in-game!`
+          minutes: awardedMins,
+          message: `@${kickUser || cleanName} Claimed! +${shards} Shards (${awardedMins}m watched) sent to ${inGamePlayer} in-game!`
         });
       }
 
