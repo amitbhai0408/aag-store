@@ -194,10 +194,10 @@
   "kick": {
     "enabled": true,
     "channel": "aagop04",
-    "shardsPerMinute": 1,
+    "shardsPerMinute": 5,
     "minMinutes": 1,
     "maxMinutesPerClaim": 120,
-    "rewardPerClaim": 1,
+    "rewardPerClaim": 5,
     "cooldownMinutes": 0,
     "clientId": "",
     "clientSecret": ""
