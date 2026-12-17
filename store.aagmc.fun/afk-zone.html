@@ -160,7 +160,7 @@
 
     <div class="kick-earn-bar">
       ⚡ <b>2 Easy Ways to Earn Shards:</b><br>
-      1) Upar apna Kick username link karke bas <b>Kick Chat me active raho</b> (har <b id="kick-cd-mins">5</b> min me <b id="kick-reward-amt">+5 Shards</b> auto-deliver honge!), YA<br>
+      1) Upar apna Kick username link karke bas <b>Stream dekho / Chat me raho</b> (har <b>1 min = +1 Shard</b>! 10m = 10, 60m = 60 Shards!), YA<br>
       2) Seedha Kick chat me <span class="kick-code-pill" id="kick-copy-claim-cmd" title="Click to copy">!claim PlayerName</span> likho!
     </div>
   </div>
@@ -339,7 +339,9 @@
         if (res.linked && res.kickUser) {
           if (kickInput && !kickInput.value) kickInput.value = res.kickUser;
           if (kickLinkStatus) {
-            kickLinkStatus.innerHTML = '<span style="color:#53fc18; font-weight:800;">✅ Linked to @' + res.kickUser + '</span> &bull; Earned: <b>' + (res.totalShardsEarned || 0) + ' Shards</b>';
+            var liveWatch = Number(res.watchedMinutes || 0);
+            var ready = Number(res.readyShards || 0);
+            kickLinkStatus.innerHTML = '<span style="color:#53fc18; font-weight:800;">✅ Linked to @' + res.kickUser + '</span> &bull; Earned: <b>' + (res.totalShardsEarned || 0) + ' Shards</b> &bull; Live Watch: <b style="color:#53fc18;">' + liveWatch + 'm (+' + ready + ' Shards ready)</b>';
           }
         } else if (kickLinkStatus) {
           kickLinkStatus.textContent = 'Abhi link nahi hai — apna Kick username daal kar Link dabao!';
@@ -368,7 +370,20 @@
         kickSaveBtn.textContent = 'Link Kick';
         if (res && res.ok) {
           showToast('✅ Kick account @' + res.kickUser + ' linked!');
-          loadMyKickLink();
+          function sendWatchPing() {
+    if (!u || !u.name) return;
+    var apiBase = (window.AAG_CONFIG && window.AAG_CONFIG.apiUrl) ? window.AAG_CONFIG.apiUrl.replace(/\/+$/, '') : '';
+    fetch(apiBase + '/api/kick/watch-ping', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: u.name, edition: u.edition || 'java' })
+    }).catch(function () {});
+  }
+
+  sendWatchPing();
+  loadMyKickLink();
+  setInterval(loadMyKickLink, 10000);
+  setInterval(sendWatchPing, 30000);
         } else {
           showToast('⚠️ ' + ((res && res.error) ? res.error : 'Link nahi ho paya.'));
         }
@@ -380,7 +395,20 @@
     });
   }
 
+  function sendWatchPing() {
+    if (!u || !u.name) return;
+    var apiBase = (window.AAG_CONFIG && window.AAG_CONFIG.apiUrl) ? window.AAG_CONFIG.apiUrl.replace(/\/+$/, '') : '';
+    fetch(apiBase + '/api/kick/watch-ping', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: u.name, edition: u.edition || 'java' })
+    }).catch(function () {});
+  }
+
+  sendWatchPing();
   loadMyKickLink();
+  setInterval(loadMyKickLink, 10000);
+  setInterval(sendWatchPing, 30000);
 })();
 </script>
 </body>

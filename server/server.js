@@ -1027,12 +1027,42 @@ const server = http.createServer(async (req, res) => {
         const found = Object.values(kickData.links || {}).find(l =>
           l.player && l.player.toLowerCase() === p.name.toLowerCase() && l.edition === p.edition
         );
+        const kickCfg = getConfig().kick || {};
+        const shardsPerMin = Number(kickCfg.shardsPerMinute) || 1;
+        const maxMinutes = Number(kickCfg.maxMinutesPerClaim) || 120;
+        let watchedMinutes = 0;
+        if (found) {
+          const baseTime = Math.max(found.lastClaimAt || 0, found.watchStartedAt || 0);
+          if (baseTime > 0) {
+            watchedMinutes = Math.min(maxMinutes, Math.floor((Date.now() - baseTime) / 60000));
+          }
+        }
         return send(res, 200, {
           ok: true,
           linked: !!found,
           kickUser: found ? found.kickUser : '',
-          totalShardsEarned: found ? (found.totalShardsEarned || 0) : 0
+          totalShardsEarned: found ? (found.totalShardsEarned || 0) : 0,
+          watchedMinutes: watchedMinutes,
+          readyShards: watchedMinutes * shardsPerMin
         });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/kick/watch-ping') {
+        const b = await readBody(req);
+        const p = parseUser(b);
+        if (!p) return send(res, 400, { ok: false, error: 'Invalid player.' });
+        const found = Object.values(kickData.links || {}).find(l =>
+          l.player && l.player.toLowerCase() === p.name.toLowerCase() && l.edition === p.edition
+        );
+        if (found) {
+          const now = Date.now();
+          if (!found.watchStartedAt || (now - (found.lastActiveAt || 0) > 3 * 3600 * 1000)) {
+            found.watchStartedAt = now;
+          }
+          found.lastActiveAt = now;
+          kickDb.save();
+        }
+        return send(res, 200, { ok: true, linked: !!found });
       }
 
       if (req.method === 'POST' && url.pathname === '/api/kick/link-web') {
@@ -1179,35 +1209,31 @@ const server = http.createServer(async (req, res) => {
         }
 
         const bypassCooldown = !!b.bypassCooldown;
-        const minMinutes = Number(kickCfg.minMinutes) || Number(kickCfg.cooldownMinutes) || 5;
         const maxMinutes = Number(kickCfg.maxMinutesPerClaim) || 120;
         const shardsPerMin = Number(kickCfg.shardsPerMinute) || 1;
-        const cooldownMs = minMinutes * 60 * 1000;
         const now = Date.now();
-        if (!bypassCooldown && linkEntry && linkEntry.lastClaimAt && (now - linkEntry.lastClaimAt < cooldownMs)) {
-          const waitSec = Math.ceil((cooldownMs - (now - linkEntry.lastClaimAt)) / 1000);
-          const mins = Math.floor(waitSec / 60);
-          const secs = waitSec % 60;
-          const waitStr = mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
-          return send(res, 429, {
-            ok: false,
-            code: 'COOLDOWN',
-            waitSeconds: waitSec,
-            error: `@${kickUser} Cooldown active! Wait ${waitStr} before next !claim.`
-          });
-        }
 
-        let awardedMins = minMinutes;
+        let awardedMins = 1;
         let shards = Number(b.shards) || 0;
         if (shards <= 0) {
-          const streamStart = (kickData.stream && kickData.stream.isLive && kickData.stream.startedAt) ? kickData.stream.startedAt : 0;
-          const baseTime = Math.max(
-            (linkEntry && linkEntry.lastClaimAt) || 0,
-            (linkEntry && linkEntry.watchStartedAt) || 0,
-            streamStart
-          );
-          const elapsedMins = baseTime > 0 ? Math.floor((now - baseTime) / 60000) : minMinutes;
-          awardedMins = Math.max(minMinutes, Math.min(maxMinutes, elapsedMins));
+          if (!bypassCooldown && linkEntry && linkEntry.lastClaimAt > 0) {
+            const elapsedMs = now - linkEntry.lastClaimAt;
+            const elapsedMins = Math.floor(elapsedMs / 60000);
+            if (elapsedMins < 1) {
+              const leftSec = Math.max(1, Math.ceil((60000 - elapsedMs) / 1000));
+              return send(res, 429, {
+                ok: false,
+                code: 'TOO_SOON',
+                waitSeconds: leftSec,
+                error: `@${kickUser} Watch at least 1 minute first! (${leftSec}s left for +${shardsPerMin} Shard)`
+              });
+            }
+            awardedMins = Math.min(maxMinutes, elapsedMins);
+          } else {
+            const baseTime = (linkEntry && linkEntry.watchStartedAt) || 0;
+            const elapsedMins = baseTime > 0 ? Math.floor((now - baseTime) / 60000) : 1;
+            awardedMins = Math.max(1, Math.min(maxMinutes, elapsedMins));
+          }
           shards = Math.max(1, Math.min(10000, awardedMins * shardsPerMin));
         }
         const reason = String(b.reason || `${awardedMins}m Kick Stream`).trim();
@@ -1239,7 +1265,11 @@ const server = http.createServer(async (req, res) => {
         usersDb.save();
 
         if (linkEntry) {
-          if (!bypassCooldown) linkEntry.lastClaimAt = now;
+          if (!bypassCooldown) {
+            linkEntry.lastClaimAt = now;
+            linkEntry.watchStartedAt = now;
+          }
+          linkEntry.lastActiveAt = now;
           linkEntry.totalShardsEarned = (linkEntry.totalShardsEarned || 0) + shards;
           linkEntry.claimsCount = (linkEntry.claimsCount || 0) + 1;
           kickDb.save();
