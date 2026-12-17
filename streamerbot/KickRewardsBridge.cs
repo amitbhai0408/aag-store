@@ -103,7 +103,7 @@ public class CPHInline
 
     private void ReplyKick(string message)
     {
-        try { CPH.SendMessage(message, true); } catch { }
+        try { CPH.SendKickMessage(message, true, true); } catch { }
     }
 
     private string PostJson(string path, string json)
