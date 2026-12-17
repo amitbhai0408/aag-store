@@ -1173,8 +1173,13 @@ const server = http.createServer(async (req, res) => {
         const key = kickUser.toLowerCase();
         let linkEntry = key ? kickData.links[key] : null;
 
-        let player = String(b.player || (linkEntry && linkEntry.player) || '').trim();
-        let edition = b.edition || (linkEntry && linkEntry.edition) || (player.startsWith('.') ? 'bedrock' : 'java');
+        let rawPlayer = String(b.player || '').trim();
+        let player = String(rawPlayer || (linkEntry && linkEntry.player) || '').trim();
+        let edition = b.edition || (rawPlayer ? (rawPlayer.startsWith('.') ? 'bedrock' : 'java') : ((linkEntry && linkEntry.edition) || (player.startsWith('.') ? 'bedrock' : 'java')));
+        if (linkEntry && rawPlayer && rawPlayer.startsWith('.') && linkEntry.edition !== 'bedrock') {
+          linkEntry.edition = 'bedrock';
+          linkEntry.updatedAt = Date.now();
+        }
 
         if (!player) {
           return send(res, 404, {
