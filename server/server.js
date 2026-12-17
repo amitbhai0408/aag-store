@@ -91,7 +91,8 @@ const DEFAULT_CREATORS = [
   { code: 'AAGOP', name: 'AAG OP', pin: '0408', upiId: '6295282909@fam' },
   { code: 'ABHAYRAJ', name: 'Abhayraj', pin: '1234', upiId: '' },
   { code: 'KARTIK', name: 'Kartik', pin: '1234', upiId: '' },
-  { code: 'TEAM_DADDIES', name: 'Team Daddies', pin: '1234', upiId: '' }
+  { code: 'TEAM_DADDIES', name: 'Team Daddies', pin: '1234', upiId: '' },
+  { code: 'OPADITYA', name: 'OpAditya', pin: '1234', upiId: '' }
 ];
 let creatorsSeeded = false;
 if (creators['ABHAURAJ'] && !creators['ABHAYRAJ']) {
