@@ -967,6 +967,16 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { ok: true, afkMinutes: u.afkMinutes, clientIp: clientIp });
       }
 
+      // ---------- Kick: Helper to check if stream is currently LIVE ----------
+      async function isKickStreamLive() {
+        const kickCfg = getConfig().kick || {};
+        const channel = String((kickData.stream && kickData.stream.channel) || kickCfg.channel || 'aagop04').trim().toLowerCase();
+        const sbFresh = kickData.stream && kickData.stream.source === 'streamerbot' && (Date.now() - (kickData.stream.updatedAt || 0) < 10 * 60 * 1000);
+        if (sbFresh) return !!kickData.stream.isLive;
+        const apiStatus = await fetchKickChannelStatus(channel);
+        return !!(apiStatus && apiStatus.isLive);
+      }
+
       // ---------- Kick: Public Live Status & Config ----------
       if (req.method === 'GET' && url.pathname === '/api/kick/status') {
         const kickCfg = getConfig().kick || {};
@@ -1030,8 +1040,9 @@ const server = http.createServer(async (req, res) => {
         const kickCfg = getConfig().kick || {};
         const shardsPerMin = Number(kickCfg.shardsPerMinute) || 1;
         const maxMinutes = Number(kickCfg.maxMinutesPerClaim) || 120;
+        const liveNow = await isKickStreamLive();
         let watchedMinutes = 0;
-        if (found) {
+        if (found && liveNow) {
           const baseTime = Math.max(found.lastClaimAt || 0, found.watchStartedAt || 0);
           if (baseTime > 0) {
             watchedMinutes = Math.min(maxMinutes, Math.floor((Date.now() - baseTime) / 60000));
@@ -1040,6 +1051,7 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, {
           ok: true,
           linked: !!found,
+          isLive: liveNow,
           kickUser: found ? found.kickUser : '',
           totalShardsEarned: found ? (found.totalShardsEarned || 0) : 0,
           watchedMinutes: watchedMinutes,
@@ -1051,10 +1063,11 @@ const server = http.createServer(async (req, res) => {
         const b = await readBody(req);
         const p = parseUser(b);
         if (!p) return send(res, 400, { ok: false, error: 'Invalid player.' });
+        const liveNow = await isKickStreamLive();
         const found = Object.values(kickData.links || {}).find(l =>
           l.player && l.player.toLowerCase() === p.name.toLowerCase() && l.edition === p.edition
         );
-        if (found) {
+        if (found && liveNow) {
           const now = Date.now();
           if (!found.watchStartedAt || (now - (found.lastActiveAt || 0) > 3 * 3600 * 1000)) {
             found.watchStartedAt = now;
@@ -1062,7 +1075,7 @@ const server = http.createServer(async (req, res) => {
           found.lastActiveAt = now;
           kickDb.save();
         }
-        return send(res, 200, { ok: true, linked: !!found });
+        return send(res, 200, { ok: true, linked: !!found, isLive: liveNow });
       }
 
       if (req.method === 'POST' && url.pathname === '/api/kick/link-web') {
@@ -1150,10 +1163,11 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'POST' && url.pathname === '/api/kick/ping') {
         if (!isAdmin(req, url)) return send(res, 403, { ok: false, error: 'Unauthorized: Invalid Admin Key.' });
         const b = await readBody(req);
+        const liveNow = await isKickStreamLive();
         const kickUser = String(b.kickUser || '').trim().replace(/^@+/, '');
         const key = kickUser.toLowerCase();
         const linkEntry = key ? kickData.links[key] : null;
-        if (linkEntry) {
+        if (linkEntry && liveNow) {
           const now = Date.now();
           if (!linkEntry.watchStartedAt || (now - (linkEntry.lastActiveAt || 0) > 3 * 3600 * 1000)) {
             linkEntry.watchStartedAt = now;
@@ -1161,7 +1175,7 @@ const server = http.createServer(async (req, res) => {
           linkEntry.lastActiveAt = now;
           kickDb.save();
         }
-        return send(res, 200, { ok: true, linked: !!linkEntry });
+        return send(res, 200, { ok: true, linked: !!linkEntry, isLive: liveNow });
       }
 
       // ---------- Kick: Claim / Deliver Shards Reward (!claim or Channel Reward) ----------
@@ -1170,6 +1184,14 @@ const server = http.createServer(async (req, res) => {
         const b = await readBody(req);
         const kickCfg = getConfig().kick || {};
         const kickUser = String(b.kickUser || '').trim().replace(/^@+/, '');
+        const liveNow = await isKickStreamLive();
+        if (!liveNow) {
+          return send(res, 400, {
+            ok: false,
+            code: 'STREAM_OFFLINE',
+            error: `@${kickUser || 'Viewer'} Stream abhi OFFLINE hai! Shards sirf LIVE stream ke dauran milte hain.`
+          });
+        }
         const key = kickUser.toLowerCase();
         let linkEntry = key ? kickData.links[key] : null;
 
