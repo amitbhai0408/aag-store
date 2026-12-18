@@ -1280,13 +1280,14 @@ const server = http.createServer(async (req, res) => {
           kickDb.save();
         }
 
+        const detailLabel = (Number(b.shards) > 0 && b.reason) ? String(b.reason).trim() : `${awardedMins}m watched`;
         console.log(`[KICK REWARD] +${shards} Shards queued for ${inGamePlayer} (Kick: ${kickUser || 'direct'}, Reason: ${reason})`);
         return send(res, 200, {
           ok: true,
           player: inGamePlayer,
           shards: shards,
           minutes: awardedMins,
-          message: `@${kickUser || cleanName} Claimed! +${shards} Shards (${awardedMins}m watched) sent to ${inGamePlayer} in-game!`
+          message: `@${kickUser || cleanName} Claimed! +${shards} Shards (${detailLabel}) sent to ${inGamePlayer} in-game!`
         });
       }
 
