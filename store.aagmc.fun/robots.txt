@@ -1,6 +1,10 @@
 User-agent: *
+Allow: /
 Disallow: *?currency=*
 Disallow: *?lang=*
 Disallow: *?locale=*
 Disallow: *?ign=*
 Disallow: /country/*
+Disallow: /admin-orders*
+
+Sitemap: https://store.aagmc.fun/sitemap.xml
