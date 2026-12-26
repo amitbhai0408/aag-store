@@ -716,6 +716,11 @@ const server = http.createServer(async (req, res) => {
   const ip = getClientIp(req);
   if (req.method === 'OPTIONS') return send(res, 204, {});
   const url = new URL(req.url, 'http://' + (req.headers.host || 'localhost:3000'));
+  const reqHost = String(req.headers.host || '').split(':')[0].toLowerCase();
+  if (reqHost.endsWith('.ktempurl.com') && !url.pathname.startsWith('/api/')) {
+    res.writeHead(301, { Location: 'https://store.aagmc.fun' + req.url });
+    return res.end();
+  }
   if (url.pathname.startsWith('/api/') && !isAdmin(req, url) && limited(ip)) {
     return send(res, 429, { ok: false, error: 'Too many requests, please slow down.' });
   }
