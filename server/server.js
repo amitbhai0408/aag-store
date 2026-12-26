@@ -716,8 +716,9 @@ const server = http.createServer(async (req, res) => {
   const ip = getClientIp(req);
   if (req.method === 'OPTIONS') return send(res, 204, {});
   const url = new URL(req.url, 'http://' + (req.headers.host || 'localhost:3000'));
-  const reqHost = String(req.headers.host || '').split(':')[0].toLowerCase();
-  if (reqHost.endsWith('.ktempurl.com') && !url.pathname.startsWith('/api/')) {
+  const fwdHost = String(req.headers['x-forwarded-host'] || '').toLowerCase();
+  const rawHost = String(req.headers.host || '').toLowerCase();
+  if ((fwdHost.includes('.ktempurl.com') || rawHost.includes('.ktempurl.com')) && !url.pathname.startsWith('/api/')) {
     res.writeHead(301, { Location: 'https://store.aagmc.fun' + req.url });
     return res.end();
   }
